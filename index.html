@@ -224,7 +224,7 @@
     <div class="field">
       <label for="connId">Box ID</label>
       <div class="inrow">
-        <input type="text" id="connId" placeholder="e.g. 0042" autocapitalize="characters" autocorrect="off" spellcheck="false">
+        <input type="text" id="connId" placeholder="e.g. 441BF69793E8" autocapitalize="characters" autocorrect="off" spellcheck="false">
         <button type="button" class="iconbtn" id="btnScan" aria-label="Scan QR code">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
         </button>
@@ -288,7 +288,7 @@
           <div class="stat"><div class="k">WiFi</div><div class="v sig" id="sWifi">–</div></div>
           <div class="stat"><div class="k">4G</div><div class="v sig" id="sLte">–</div></div>
           <div class="stat"><div class="k">Sensor unit</div><div class="v sig" id="sSensor">–</div></div>
-          <div class="stat"><div class="k">Sensor battery</div><div class="v" id="sBatt">–</div></div>
+          <div class="stat"><div class="k">Sensor battery</div><div class="v sig" id="sBatt">–</div></div>
         </div>
 
         <details class="adv">
@@ -306,9 +306,9 @@
     <details class="card" id="c3">
       <summary><span class="num">3</span>Timing<span class="chev">›</span></summary>
       <div class="body">
-        <label for="sendDelay">Delay before sending a packet (seconds)</label>
-        <input type="number" id="sendDelay" inputmode="numeric" min="0" max="3600" step="1">
-        <div class="hint">How long the box waits after wrapping stops before it sends the packet.</div>
+        <label for="sendDelay">Pause before the packet is sent (seconds)</label>
+        <input type="number" id="sendDelay" inputmode="numeric" min="1" max="120" step="1">
+        <div class="hint">Seconds without a P1 pulse before the pallet ends and the box sends it (1–120, normally 3). Must match the sensor's stop time.</div>
       </div>
     </details>
 
@@ -611,7 +611,7 @@
   }
 
   // ---------- Validation (ranges in metric) ----------
-  const RANGES = { sendDelay: [0, 3600], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], prestretch: [0, 400], filmCm: [-2000, 10000] };
+  const RANGES = { sendDelay: [1, 120], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], prestretch: [0, 400], filmCm: [-2000, 10000] };
   function validate() {
     let ok = true;
     for (const [id, [lo, hi]] of Object.entries(RANGES)) {
@@ -648,7 +648,13 @@
     rssiText($('sWifi'), s.wifi_rssi);
     rssiText($('sLte'), s.lte_rssi);
     rssiText($('sSensor'), s.sensor_rssi);
-    $('sBatt').innerHTML = s.sensor_batt == null ? '–' : s.sensor_batt + ' <small>%</small>';
+    // Below 2600 mV the cloud warns about the battery (contract §7.1).
+    $('sBatt').classList.remove('good', 'mid', 'bad');
+    if (s.sensor_batt_mv == null) $('sBatt').textContent = '–';
+    else {
+      $('sBatt').classList.add(s.sensor_batt_mv >= 2700 ? 'good' : s.sensor_batt_mv >= 2600 ? 'mid' : 'bad');
+      $('sBatt').innerHTML = s.sensor_batt_mv + ' <small>mV</small>';
+    }
     $('sP1').textContent = s.p1 ?? '–';
     $('sP2').textContent = s.p2 ?? '–';
     qText($('sLaser'), s.laser_mm, 'mm');
@@ -690,7 +696,7 @@
   //
   // Circumference: circumference = 8 x D - (sum of the four side distances), so a
   // 1 mm error in D gives an 8 mm error in the circumference, whatever the pallet's
-  // size and position. D (center_mm) is corrected by (tape - median) / 8.
+  // size and position. D (laser_d_mm) is corrected by (tape - median) / 8.
   // Film: film pulled over and tied on by hand isn't registered. It is found as a
   // FIXED length per pallet, not a percentage:
   //   missing length = (weighed g - system g) / (system g / system m)
@@ -700,7 +706,7 @@
   let cal = null;          // { trueM, saved: [{ c, real, sys, len }], cur: { c } | null, w, centerAtStart, filmAtStart }
   let calResult = null;    // { center, filmCm, ...numbers for the summary }
   let lastPalletN = null;
-  let boxCenter = null;    // center_mm as stored on the box
+  let boxCenter = null;    // laser_d_mm as stored on the box
   let savedRollP1 = null;  // roller P1 diameter as saved (mm)
 
   function calKey() { return 'pt-cal-' + boxId; }
@@ -843,7 +849,7 @@
   }
 
   async function setCenter(mm) {
-    await link.writeConfig({ center_mm: mm });
+    await link.writeConfig({ laser_d_mm: mm });
     boxCenter = mm;
     setB('center', mm);
   }
@@ -951,7 +957,9 @@
       filters: [id ? { name: 'PT-' + id } : { namePrefix: 'PT-' }],
       optionalServices: [SVC]
     });
+    let timer = 0;
     device.addEventListener('gattserverdisconnected', () => {
+      clearInterval(timer);
       if (link) { toast('Lost the connection to the box'); showConnect(); }
     });
     const server = await device.gatt.connect();
@@ -963,21 +971,32 @@
       svc.getCharacteristic(CH_WIFI)
     ]);
     const parse = dv => JSON.parse(dec.decode(dv));
-    const write = (ch, text) => ch.writeValueWithResponse ? ch.writeValueWithResponse(enc.encode(text)) : ch.writeValue(enc.encode(text));
 
-    st.addEventListener('characteristicvaluechanged', e => {
-      try { onStatus(parse(e.target.value)); } catch (_) {}
-    });
-    await st.startNotifications();
-    onStatus(parse(await st.readValue()));
+    // Web Bluetooth allows one GATT operation at a time, so they all go through one queue.
+    let queue = Promise.resolve();
+    const gatt = fn => { const r = queue.then(fn); queue = r.catch(() => {}); return r; };
+    const read = ch => gatt(() => ch.readValue()).then(parse);
+    const write = (ch, text) => gatt(() => ch.writeValueWithResponse
+      ? ch.writeValueWithResponse(enc.encode(text)) : ch.writeValue(enc.encode(text)));
+
+    // Status is read once a second. The box has no notifications, because the
+    // JSON is longer than one BLE packet.
+    let polling = false;
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
+      try { onStatus(await read(st)); } catch (_) {} finally { polling = false; }
+    };
+    onStatus(await read(st));
+    timer = setInterval(poll, 1000);
 
     return {
       demo: false,
-      readConfig: async () => parse(await cfg.readValue()),
+      readConfig: () => read(cfg),
       writeConfig: c => write(cfg, JSON.stringify(c)),
       command: c => write(cmd, c),
-      readWifi: async () => parse(await wifi.readValue()),
-      disconnect: () => device.gatt.disconnect()
+      readWifi: () => read(wifi),
+      disconnect: () => { clearInterval(timer); device.gatt.disconnect(); }
     };
   }
 
@@ -985,8 +1004,8 @@
   function connectDemo(id) {
     // Demo: the real D is 1304 mm, but 1315 mm has been entered. The load is 81.5 x 84.5 cm (3.32 m).
     const TRUE_D = 1304, TRUE_C = 3.32;
-    let cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', send_delay_s: 30, center_mm: 1315 };
-    const s = { id: id || '0042', fw: 'demo', seq: 0, last: '', net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71, sensor_batt: 87, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
+    let cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', pallet_end_s: 3, laser_d_mm: 1315 };
+    const s = { id: id || '441BF69793E8', fw: 'demo', seq: 0, last: '', net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71, sensor_batt_mv: 2985, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
     let tick = 0;
     const nets = [
       { ssid: 'Warehouse-WiFi', rssi: -58, secure: true },
@@ -1002,7 +1021,7 @@
       // A finished pallet every 5 seconds, with the laser's tolerance (±2 %).
       if (++tick % 5 === 0) {
         s.pallet_n++;
-        s.pallet_c_m = Math.round((TRUE_C + 8 * (cfg.center_mm - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
+        s.pallet_c_m = Math.round((TRUE_C + 8 * (cfg.laser_d_mm - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
       }
       s.wifi_rssi = cfg.wifi_ssid ? -60 - Math.round(Math.random() * 6) : null;
       onStatus({ ...s });
@@ -1014,7 +1033,7 @@
       writeConfig: async c => { await new Promise(r => setTimeout(r, 400)); cfg = { ...cfg, ...c, wifi_pass: '' }; },
       command: async c => {
         if (c === 'reset_counts') { s.p1 = 0; s.p2 = 0; finish('reset_ok', 100); }
-        else if (c === 'test_packet') finish('test_ok', 1500);
+        else if (c === 'test_packet') finish('test_ok_new', 1500);
         else if (c === 'wifi_scan') finish('wifi_ok', 2000);
       },
       readWifi: async () => nets.map(n => ({ ...n })),
@@ -1156,9 +1175,9 @@
     $('wifiList').innerHTML = '';
     $('wifiMsg').textContent = '';
     $('apn').value = cfg.apn || '';
-    $('sendDelay').value = cfg.send_delay_s ?? '';
-    setB('center', cfg.center_mm ?? null);
-    boxCenter = cfg.center_mm ?? null;
+    $('sendDelay').value = cfg.pallet_end_s ?? '';
+    setB('center', cfg.laser_d_mm ?? null);
+    boxCenter = cfg.laser_d_mm ?? null;
     cal = null;
     calResult = null;
     loadLocal();
@@ -1241,10 +1260,14 @@
     $('testMsg').className = 'msg';
     $('testMsg').textContent = 'Sending test packet…';
     try {
+      // The box sends an MQTT ping and waits for the cloud's pong (contract §7.4).
       const last = await runCommand('test_packet', 30000);
-      const ok = last === 'test_ok';
+      const ok = last === 'test_ok' || last === 'test_ok_new';
       $('testMsg').className = 'msg ' + (ok ? 'ok' : 'bad');
-      $('testMsg').textContent = ok ? 'The test packet reached the cloud.' : 'The test packet could not be sent. Check the network and signal.';
+      $('testMsg').textContent =
+        last === 'test_ok' ? 'The cloud answered. The box is registered.' :
+        last === 'test_ok_new' ? 'The cloud answered, but the box is not registered yet (Setup → Register a box).' :
+        'No answer from the cloud. Check the network, signal and MQTT login.';
     } catch (e) {
       $('testMsg').className = 'msg bad';
       $('testMsg').textContent = e.message || String(e);
@@ -1275,8 +1298,8 @@
         wifi_ssid: $('wifiSsid').value.trim(),
         wifi_pass: $('wifiPass').value,
         apn: $('apn').value.trim(),
-        send_delay_s: sd == null ? null : Math.round(sd),
-        center_mm: center
+        pallet_end_s: sd == null ? null : Math.round(sd),
+        laser_d_mm: center
       });
       $('wifiPass').value = '';
       boxCenter = center;

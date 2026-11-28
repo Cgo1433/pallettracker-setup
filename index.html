@@ -177,6 +177,20 @@
   }
   .link { background: none; border: 0; color: var(--brand); font: inherit; margin-top: 18px; text-decoration: underline; }
   .hidden { display: none !important; }
+  .lockcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
+  .lockcard.ok { border-color: var(--brand); }
+  .lockcard .t { font-weight: 600; }
+  .pill.inst { background: #fef3c7; color: #92400e; }
+  .btn.outline-danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  .btn.danger { background: var(--bad); color: #fff; }
+  .loglist { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.6; margin-top: 8px; color: var(--muted); word-break: break-word; }
+  .sensorbox { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+  .sensorbox .mac { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
+  .countdown { font-size: 28px; font-weight: 700; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
+  .modal .sheet { background: var(--card); width: 100%; max-width: 560px; border-radius: 16px 16px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .modal h3 { margin: 0 0 8px; }
+  .modal p { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
   .toast {
     position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
     transform: translateX(-50%); z-index: 40;
@@ -209,6 +223,7 @@
   </div>
   <div class="right">
     <button type="button" class="pill" id="unitBtn" aria-label="Switch units">Metric</button>
+    <span class="pill hidden" id="modePill"></span>
     <span class="pill" id="connPill">Offline</span>
   </div>
 </header>
@@ -240,6 +255,15 @@
 
   <!-- Setup -->
   <section id="screenSetup" class="hidden">
+
+    <div class="lockcard" id="lockCard">
+      <div class="t" id="lockTitle">Locked</div>
+      <div class="hint" id="lockText">You can see everything, but changes need the PIN from the box label.</div>
+      <div class="inrow" id="lockForm" style="margin-top:8px">
+        <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" placeholder="PIN">
+        <button type="button" class="btn" id="btnUnlock" style="width:auto;margin:0;padding:0 18px">Unlock</button>
+      </div>
+    </div>
 
     <details class="card" id="c1" open>
       <summary><span class="num">1</span>Identification<span class="chev">›</span></summary>
@@ -313,8 +337,46 @@
     </details>
 
     <details class="card" id="c4">
-      <summary><span class="num">4</span>Machine and geometry<span class="chev">›</span></summary>
+      <summary><span class="num">4</span>Machine, sensor and geometry<span class="chev">›</span></summary>
       <div class="body">
+        <label>Box model</label>
+        <div class="seg" id="modelSeg">
+          <button type="button" data-v="1">1</button>
+          <button type="button" data-v="2">2</button>
+          <button type="button" data-v="3">3</button>
+          <button type="button" data-v="4">4</button>
+        </div>
+        <div class="hint">1: P1 · 2: P1 + P2 + laser · 3: P1 + P2 + P3 · 4: P1 + laser</div>
+
+        <div class="sensorbox">
+          <div style="font-size:12px;color:var(--muted)">Paired sensor</div>
+          <div class="mac" id="sensorMacText">–</div>
+          <div id="pairIdle">
+            <div class="row">
+              <div><button class="btn" id="btnPairStart">Pair sensor</button></div>
+              <div><button class="btn secondary" id="btnUnpair">Unpair</button></div>
+            </div>
+          </div>
+          <div id="pairForm" class="hidden">
+            <label for="sensorCode">Sensor code</label>
+            <div class="inrow">
+              <input type="text" id="sensorCode" placeholder="QR code on the sensor" autocapitalize="characters" autocorrect="off" spellcheck="false">
+              <button type="button" class="iconbtn" id="btnScanSensor" aria-label="Scan the QR code on the sensor">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+              </button>
+            </div>
+            <div class="row">
+              <div><button class="btn secondary" id="btnPairCancel">Cancel</button></div>
+              <div><button class="btn" id="btnPairGo">Pair</button></div>
+            </div>
+          </div>
+          <div id="pairWait" class="hidden">
+            <div class="calprog" id="pairPrompt">Hold the magnet on P1 now</div>
+            <div class="countdown" id="pairCount">10</div>
+            <div class="hint">The box pairs when the sensor sends the winding, a few seconds after the magnet.</div>
+          </div>
+        </div>
+
         <label for="center">Distance from laser to centre (<span class="u" data-u="mm"></span>)</label>
         <input type="number" id="center" data-unit="mm" inputmode="decimal" step="any">
         <div class="hint">Measure from the laser lens to the centre of rotation. Stored on the box, which uses it to calculate the pallet circumference. Fine-tuned by the calibration below.</div>
@@ -420,7 +482,21 @@
         <label for="notes">Notes</label>
         <textarea id="notes" placeholder="Anything special about this installation"></textarea>
         <label class="check" style="margin-top:8px"><input type="checkbox" id="inService"><span><b>The box is ready and in service</b></span></label>
-        <div class="hint">Photos and firmware updates come in the native app.</div>
+        <div class="hint">Until then the box sends no pallets to the cloud (except during calibration). Photos and firmware updates come in the native app.</div>
+        <div class="caltitle" style="margin-top:16px">Change log</div>
+        <div class="loglist" id="logList">–</div>
+        <button class="btn secondary" id="btnLogRefresh">Refresh change log</button>
+      </div>
+    </details>
+
+    <details class="card" id="c7">
+      <summary><span class="num">7</span>Reset<span class="chev">›</span></summary>
+      <div class="body">
+        <div class="hint">Single settings are changed in the sections above. Use a reset only when the box moves or must start over.</div>
+        <button class="btn outline-danger" id="btnResetWrapper">New wrapper</button>
+        <div class="hint">Clears distance to centre, model, paired sensor, pause and "in service". Keeps WiFi and the MQTT login. The box goes into installation mode.</div>
+        <button class="btn outline-danger" id="btnResetFactory">Full reset</button>
+        <div class="hint">Everything as from the factory, except the box ID, PIN and MQTT login.</div>
       </div>
     </details>
 
@@ -430,6 +506,22 @@
 
 <div class="savebar hidden" id="saveBar">
   <button class="btn" id="btnSave">Save</button>
+</div>
+
+<!-- Confirmation -->
+<div class="modal hidden" id="modal">
+  <div class="sheet">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <div id="modalWordBox" class="hidden">
+      <label for="modalWord" id="modalWordLabel"></label>
+      <input type="text" id="modalWord" autocapitalize="characters" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="row">
+      <div><button class="btn secondary" id="modalCancel">Cancel</button></div>
+      <div><button class="btn" id="modalOk"></button></div>
+    </div>
+  </div>
 </div>
 
 <!-- QR scanner -->
@@ -454,6 +546,7 @@
   const CH_STATUS = '8f1d0003-5c2b-4a7e-9b3d-2f6c1a0e7b01';
   const CH_CMD = '8f1d0004-5c2b-4a7e-9b3d-2f6c1a0e7b01';
   const CH_WIFI = '8f1d0005-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const CH_LOG = '8f1d0006-5c2b-4a7e-9b3d-2f6c1a0e7b01';
   const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 
   const $ = (id) => document.getElementById(id);
@@ -643,6 +736,16 @@
   // ---------- Status from the box ----------
   function onStatus(s) {
     lastStatus = s;
+    // box-0.8.0 has no PIN: then everything may be changed, as before.
+    authSupported = 'auth' in s;
+    authed = authSupported ? !!s.auth : true;
+    lockedS = s.locked_s || 0;
+    boxInService = 'in_service' in s ? !!s.in_service : null;
+    boxCal = !!s.cal;
+    if ('sensor_mac' in s) boxSensor = s.sensor_mac || null;
+    renderLock();
+    renderMode();
+    renderSensor();
     if (s.id) { boxId = s.id; $('boxId').value = 'PT-' + s.id; }
     $('hdrSub').textContent = 'PT-' + (s.id || '?') + (s.fw ? ' · ' + s.fw : '');
     rssiText($('sWifi'), s.wifi_rssi);
@@ -846,6 +949,7 @@
     cal = null;
     persistCal();
     showCal('calResult');
+    calOff();
   }
 
   async function setCenter(mm) {
@@ -874,22 +978,31 @@
     try { saved = JSON.parse(lsGet(calRunKey()) || 'null'); } catch (_) {}
     if (!saved || !Array.isArray(saved.saved)) { showCal('calSetup'); return; }
     cal = saved;
+    ensureCalOn();
     ['calReal', 'calSys', 'calLen'].forEach(id => { $(id).value = ''; });
     if (cal.w) { setB('calReal', cal.w.real); setB('calSys', cal.w.sys); setB('calLen', cal.w.len); }
     renderCalRun();
     showCal('calRun');
+    if (authSupported && !authed) $('calNote').textContent = 'Unlock with the PIN to keep sending the calibration pallets.';
   }
 
-  $('btnCalStart').addEventListener('click', () => {
+  $('btnCalStart').addEventListener('click', async () => {
     if (!rollP1Ok()) { toast('Save roller P1 diameter first'); return; }
+    if (!requireAuth()) return;
+    if (boxInService !== null && !boxSensor) { toast('Pair the sensor first (section 4)'); return; }
     const l = getB('calL'), w = getB('calW');
     $('calL').classList.toggle('invalid', !(l > 0));
     $('calW').classList.toggle('invalid', !(w > 0));
     if (!(l > 0) || !(w > 0)) { toast('Enter the pallet length and width'); return; }
     if (boxCenter == null) { toast('Save the distance to centre first'); return; }
+    // The box sends the calibration pallets to the cloud, also in installation mode.
+    try {
+      const last = await runCommand('cal_on', 5000);
+      if (last !== 'cal_on' && last !== 'unknown') { toast('The box did not start calibration: ' + last); return; }
+    } catch (e) { toast(e.message || String(e)); return; }
     beginCal();
   });
-  $('btnCalCancel').addEventListener('click', () => { cal = null; persistCal(); showCal('calSetup'); });
+  $('btnCalCancel').addEventListener('click', () => { cal = null; persistCal(); showCal('calSetup'); calOff(); });
 
   // Restart: same pallet size, all saved pallets are cleared.
   // Two taps instead of confirm(), which isn't reliable in every iOS browser.
@@ -964,11 +1077,12 @@
     });
     const server = await device.gatt.connect();
     const svc = await server.getPrimaryService(SVC);
-    const [cfg, st, cmd, wifi] = await Promise.all([
+    const [cfg, st, cmd, wifi, logc] = await Promise.all([
       svc.getCharacteristic(CH_CONFIG),
       svc.getCharacteristic(CH_STATUS),
       svc.getCharacteristic(CH_CMD),
-      svc.getCharacteristic(CH_WIFI)
+      svc.getCharacteristic(CH_WIFI),
+      svc.getCharacteristic(CH_LOG).catch(() => null)  // box-0.8.0 has no change log
     ]);
     const parse = dv => JSON.parse(dec.decode(dv));
 
@@ -996,24 +1110,38 @@
       writeConfig: c => write(cfg, JSON.stringify(c)),
       command: c => write(cmd, c),
       readWifi: () => read(wifi),
+      readLog: () => logc ? read(logc) : Promise.resolve([]),
       disconnect: () => { clearInterval(timer); device.gatt.disconnect(); }
     };
   }
 
   // ---------- Demo ----------
+  // Behaves like box-0.9.0, with the PIN 1234.
   function connectDemo(id) {
     // Demo: the real D is 1304 mm, but 1315 mm has been entered. The load is 81.5 x 84.5 cm (3.32 m).
-    const TRUE_D = 1304, TRUE_C = 3.32;
-    let cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', pallet_end_s: 3, laser_d_mm: 1315 };
-    const s = { id: id || '441BF69793E8', fw: 'demo', seq: 0, last: '', net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71, sensor_batt_mv: 2985, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
-    let tick = 0;
+    const TRUE_D = 1304, TRUE_C = 3.32, PIN = '1234';
+    const cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', pallet_end_s: 3, laser_d_mm: 1315,
+                  model: 4, sensor_mac: null, in_service: false };
+    const s = { id: id || '441BF69793E8', fw: 'demo', seq: 0, last: '', auth: false, locked_s: 0, in_service: false,
+                cal: false, sensor_mac: null, net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71,
+                sensor_batt_mv: 2985, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
+    let tick = 0, fails = 0, lockedUntil = 0;
+    const log = [];
+    const stamp = () => new Date().toISOString().slice(0, 19) + 'Z';
+    const addLog = (src, text) => log.unshift(stamp() + ' ' + src + ' ' + text);
+    const show = v => v == null || v === '' ? 'none' : typeof v === 'string' ? '"' + v + '"' : v;
+    const sync = () => {
+      s.in_service = cfg.in_service;
+      s.sensor_mac = cfg.sensor_mac;
+      s.locked_s = Math.max(0, Math.ceil((lockedUntil - Date.now()) / 1000));
+    };
     const nets = [
       { ssid: 'Warehouse-WiFi', rssi: -58, secure: true },
       { ssid: 'Production', rssi: -66, secure: true },
       { ssid: 'Guest', rssi: -74, secure: false },
       { ssid: 'HP-Printer-3F', rssi: -83, secure: true }
     ];
-    const finish = (last, delay) => setTimeout(() => { s.last = last; s.seq++; onStatus({ ...s }); }, delay);
+    const finish = (last, delay) => setTimeout(() => { sync(); s.last = last; s.seq++; onStatus({ ...s }); }, delay);
     const timer = setInterval(() => {
       s.p1 += Math.random() < .6 ? 1 : 0;
       s.p2 += Math.random() < .6 ? 1 : 0;
@@ -1021,22 +1149,79 @@
       // A finished pallet every 5 seconds, with the laser's tolerance (±2 %).
       if (++tick % 5 === 0) {
         s.pallet_n++;
-        s.pallet_c_m = Math.round((TRUE_C + 8 * (cfg.laser_d_mm - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
+        s.pallet_c_m = Math.round((TRUE_C + 8 * ((cfg.laser_d_mm || TRUE_D) - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
       }
       s.wifi_rssi = cfg.wifi_ssid ? -60 - Math.round(Math.random() * 6) : null;
+      sync();
       onStatus({ ...s });
     }, 1000);
+    sync();
     onStatus({ ...s });
     return {
       demo: true,
-      readConfig: async () => ({ ...cfg }),
-      writeConfig: async c => { await new Promise(r => setTimeout(r, 400)); cfg = { ...cfg, ...c, wifi_pass: '' }; },
+      readConfig: async () => ({ ...cfg, wifi_pass: '' }),
+      writeConfig: async c => {
+        await new Promise(r => setTimeout(r, 400));
+        if (!s.auth) return;  // like the box: no PIN, no change
+        for (const k of Object.keys(c)) {
+          if (k === 'wifi_pass') { if (c[k]) addLog('app', 'wifi_pass changed'); continue; }
+          if (k === 'sensor_mac') {
+            if (!c[k] && cfg.sensor_mac) { addLog('app', 'sensor_mac ' + cfg.sensor_mac + ' -> none'); cfg.sensor_mac = null; }
+            continue;
+          }
+          if (cfg[k] !== c[k]) { addLog('app', k + ' ' + show(cfg[k]) + ' -> ' + show(c[k])); cfg[k] = c[k]; }
+        }
+        sync();
+      },
       command: async c => {
-        if (c === 'reset_counts') { s.p1 = 0; s.p2 = 0; finish('reset_ok', 100); }
-        else if (c === 'test_packet') finish('test_ok_new', 1500);
-        else if (c === 'wifi_scan') finish('wifi_ok', 2000);
+        const i = c.indexOf(' ');
+        const name = i < 0 ? c : c.slice(0, i), arg = i < 0 ? '' : c.slice(i + 1);
+        if (name === 'auth') {
+          if (Date.now() < lockedUntil) return finish('auth_locked', 200);
+          if (arg === PIN) { s.auth = true; fails = 0; return finish('auth_ok', 200); }
+          if (++fails >= 5) {
+            fails = 0;
+            lockedUntil = Date.now() + 180000;
+            addLog('box', 'PIN locked for 180 s after 5 wrong tries');
+            return finish('auth_locked', 200);
+          }
+          return finish('auth_fail', 200);
+        }
+        if (name === 'reset_counts') { s.p1 = 0; s.p2 = 0; return finish('reset_ok', 100); }
+        if (name === 'test_packet') return finish('test_ok_new', 1500);
+        if (name === 'wifi_scan') return finish('wifi_ok', 2000);
+        if (!['pair', 'cal_on', 'cal_off', 'reboot', 'reset_wrapper', 'reset_factory'].includes(name)) return finish('unknown', 100);
+        if (!s.auth) return finish('need_pin', 100);
+        if (name === 'pair') {
+          const m = parseSensorMac(arg);
+          if (!m) return finish('pair_bad', 100);
+          // The demo pretends the magnet was used after 2 s and the sensor stops after 3 s.
+          return setTimeout(() => { addLog('app', 'sensor_mac ' + (cfg.sensor_mac || 'none') + ' -> ' + m); cfg.sensor_mac = m; finish('pair_ok', 0); }, 5500);
+        }
+        if (name === 'cal_on') {
+          if (!cfg.sensor_mac) return finish('need_sensor', 100);
+          if (!s.cal) addLog('app', 'calibration on (pallets are sent)');
+          s.cal = true;
+          return finish('cal_on', 100);
+        }
+        if (name === 'cal_off') {
+          if (s.cal) addLog('app', 'calibration off');
+          s.cal = false;
+          return finish('cal_off', 100);
+        }
+        if (name === 'reset_wrapper' || name === 'reset_factory') {
+          if (arg !== 'confirm') return finish('need_confirm', 100);
+          Object.assign(cfg, { laser_d_mm: null, model: null, sensor_mac: null, pallet_end_s: 3, in_service: false });
+          s.cal = false;
+          if (name === 'reset_factory') Object.assign(cfg, { net: 'wifi', wifi_ssid: '', apn: '' });
+          addLog('app', name === 'reset_wrapper' ? 'reset_wrapper (new wrapper: D, model, sensor, pallet_end_s, in_service)'
+                                                 : 'reset_factory (all settings except box ID, PIN and MQTT login)');
+          return finish(name + '_ok', 300);
+        }
+        if (name === 'reboot') return finish('reboot', 100);
       },
       readWifi: async () => nets.map(n => ({ ...n })),
+      readLog: async () => log.slice(0, 8),
       disconnect: () => clearInterval(timer)
     };
   }
@@ -1068,8 +1253,16 @@
     return code ? code.data : null;
   }
 
+  let scanTarget = 'box';  // 'box' or 'sensor'
   function scanResult(text) {
     stopScan();
+    if (scanTarget === 'sensor') {
+      scanTarget = 'box';
+      const mac = parseSensorMac(text);
+      if (mac) { $('sensorCode').value = mac; toast('Sensor scanned: ' + mac); }
+      else toast('This QR code is not a Pallettracker sensor');
+      return;
+    }
     const id = parseId(text);
     if (id) { $('connId').value = id; toast('Box ID scanned: PT-' + id); }
     else toast('This QR code is not a Pallettracker box');
@@ -1110,7 +1303,8 @@
     scanRaf = requestAnimationFrame(tick);
   }
 
-  $('btnScan').addEventListener('click', startScan);
+  $('btnScan').addEventListener('click', () => { scanTarget = 'box'; startScan(); });
+  $('btnScanSensor').addEventListener('click', () => { scanTarget = 'sensor'; startScan(); });
   $('btnScanClose').addEventListener('click', stopScan);
   $('scanFile').addEventListener('change', () => {
     const f = $('scanFile').files[0];
@@ -1164,24 +1358,284 @@
     }
   });
 
+  // ---------- PIN and box state ----------
+  let authSupported = true;
+  let authed = false;
+  let lockedS = 0;
+  let boxCfg = {};          // the box's config as last read
+  let boxInService = null;  // null = the box doesn't know (box-0.8.0)
+  let boxCal = false;
+  let boxSensor = null;
+  let pairing = false;
+
+  // Sensor code from its QR label: 12 hex digits, with or without separators or "PTS-".
+  function parseSensorMac(text) {
+    let t = String(text || '').trim().toUpperCase();
+    const m = t.match(/PTS-([0-9A-F:\-]{12,17})/);
+    if (m) t = m[1];
+    const hex = t.replace(/[:\-\s]/g, '');
+    return /^[0-9A-F]{12}$/.test(hex) ? hex.match(/../g).join(':') : null;
+  }
+
+  function renderLock() {
+    const card = $('lockCard');
+    card.classList.toggle('hidden', !authSupported);
+    if (!authSupported) return;
+    card.classList.toggle('ok', authed);
+    $('lockForm').classList.toggle('hidden', authed);
+    $('lockTitle').textContent = authed ? 'Unlocked' : lockedS > 0 ? 'Locked: too many wrong PINs' : 'Locked';
+    $('lockText').textContent = authed ? 'You can change settings until you disconnect.'
+      : lockedS > 0 ? 'Try again in ' + Math.floor(lockedS / 60) + ':' + String(lockedS % 60).padStart(2, '0') + '.'
+      : 'You can see everything, but changes need the PIN from the box label.' + (link && link.demo ? ' (Demo PIN: 1234)' : '');
+    $('btnUnlock').disabled = lockedS > 0;
+  }
+
+  function renderMode() {
+    const p = $('modePill');
+    if (boxInService === null) { p.classList.add('hidden'); return; }
+    p.classList.remove('hidden');
+    p.textContent = (boxInService ? 'In service' : 'Installation') + (boxCal ? ' · calibrating' : '');
+    p.className = 'pill ' + (boxInService ? 'ok' : 'inst');
+    if (document.activeElement !== $('inService')) $('inService').checked = boxInService;
+  }
+
+  function renderSensor() {
+    if (pairing) return;
+    $('sensorMacText').textContent = boxSensor || 'Not paired (the box hears every sensor)';
+    $('btnUnpair').disabled = !boxSensor;
+  }
+
+  function requireAuth() {
+    if (authed) return true;
+    toast('Enter the PIN from the box label first');
+    $('lockCard').scrollIntoView({ block: 'center' });
+    $('pinInput').focus();
+    return false;
+  }
+
+  // A clear confirmation. With `word`, the installer must type it before OK works.
+  function confirmBox({ title, text, ok, danger, word }) {
+    return new Promise(resolve => {
+      $('modalTitle').textContent = title;
+      $('modalText').textContent = text;
+      $('modalOk').textContent = ok;
+      $('modalOk').className = 'btn' + (danger ? ' danger' : '');
+      $('modalWordBox').classList.toggle('hidden', !word);
+      $('modalWord').value = '';
+      if (word) $('modalWordLabel').textContent = 'Type ' + word + ' to confirm';
+      const check = () => { $('modalOk').disabled = !!word && $('modalWord').value.trim().toUpperCase() !== word; };
+      check();
+      $('modalWord').oninput = check;
+      const done = v => {
+        $('modal').classList.add('hidden');
+        $('modalOk').onclick = $('modalCancel').onclick = null;
+        resolve(v);
+      };
+      $('modalOk').onclick = () => done(true);
+      $('modalCancel').onclick = () => done(false);
+      $('modal').classList.remove('hidden');
+      if (word) $('modalWord').focus();
+    });
+  }
+
+  // Shows the box's own values. `all` also overwrites what the installer may have typed.
+  function applyBoxConfig(cfg, all) {
+    boxCfg = cfg;
+    if (all) {
+      setSeg('netSeg', cfg.net || 'wifi');
+      $('wifiSsid').value = cfg.wifi_ssid || '';
+      $('wifiPass').value = '';
+      $('apn').value = cfg.apn || '';
+      $('sendDelay').value = cfg.pallet_end_s ?? '';
+      setB('center', cfg.laser_d_mm ?? null);
+      setSeg('modelSeg', cfg.model ? String(cfg.model) : '');
+    }
+    boxCenter = cfg.laser_d_mm ?? null;
+    if ('sensor_mac' in cfg) boxSensor = cfg.sensor_mac || null;
+    if ('in_service' in cfg) boxInService = !!cfg.in_service;
+    renderSensor();
+    renderMode();
+    updateDone();
+  }
+
+  async function refreshConfig(all) { applyBoxConfig(await link.readConfig(), all); }
+
+  async function refreshLog() {
+    if (!link || !link.readLog) return;
+    try {
+      const lines = await link.readLog();
+      $('logList').innerHTML = lines.length ? lines.map(esc).join('<br>') : 'No changes yet.';
+    } catch (_) {}
+  }
+  $('btnLogRefresh').addEventListener('click', refreshLog);
+
+  $('btnUnlock').addEventListener('click', async () => {
+    const pin = $('pinInput').value.trim();
+    if (!pin) { $('pinInput').focus(); return; }
+    $('btnUnlock').disabled = true;
+    try {
+      const last = await runCommand('auth ' + pin, 5000);
+      $('pinInput').value = '';
+      if (last === 'auth_ok') {
+        authed = true;
+        toast('Unlocked');
+        ensureCalOn();
+      } else if (last === 'auth_locked') toast('Too many wrong PINs. Wait a few minutes.');
+      else if (last === 'auth_no_pin') toast('This box has no PIN. It must be set over USB.');
+      else toast('Wrong PIN');
+      renderLock();
+    } catch (e) {
+      toast(e.message || String(e));
+    } finally {
+      $('btnUnlock').disabled = lockedS > 0;
+    }
+  });
+  $('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnUnlock').click(); });
+
+  // In service: turning it off needs a clear confirmation.
+  $('inService').addEventListener('change', async () => {
+    const want = $('inService').checked;
+    $('inService').checked = !want;  // stays as it was until the box has it
+    if (boxInService === null) { $('inService').checked = want; saveLocal(); return; }  // box-0.8.0
+    if (!requireAuth()) return;
+    if (!want) {
+      const ok = await confirmBox({ title: 'Take the box out of service?', ok: 'Take out of service', danger: true,
+        text: 'The box stops sending pallets to the cloud until it is put in service again. Pallets in the meantime are discarded.' });
+      if (!ok) return;
+    } else if (!boxSensor) {
+      const ok = await confirmBox({ title: 'No sensor is paired', ok: 'Put in service anyway',
+        text: 'Without a paired sensor the box takes windings from every sensor nearby.' });
+      if (!ok) return;
+    }
+    try {
+      await link.writeConfig({ in_service: want });
+      await refreshConfig(false);
+      toast(boxInService ? 'The box is in service' : 'The box is in installation mode');
+      refreshLog();
+    } catch (e) { toast('Could not save: ' + (e.message || e)); }
+  });
+
+  // ---------- Pairing ----------
+  function showPair(part) {
+    ['pairIdle', 'pairForm', 'pairWait'].forEach(id => $(id).classList.toggle('hidden', id !== part));
+  }
+  $('btnPairStart').addEventListener('click', () => {
+    if (!requireAuth()) return;
+    $('sensorCode').value = '';
+    showPair('pairForm');
+  });
+  $('btnPairCancel').addEventListener('click', () => showPair('pairIdle'));
+  $('btnPairGo').addEventListener('click', async () => {
+    const mac = parseSensorMac($('sensorCode').value);
+    if (!mac) { $('sensorCode').classList.add('invalid'); toast('Invalid sensor code'); return; }
+    $('sensorCode').classList.remove('invalid');
+    if (!requireAuth()) return;
+    pairing = true;
+    showPair('pairWait');
+    $('sensorMacText').textContent = mac;
+    let left = 10;
+    $('pairPrompt').textContent = 'Hold the magnet on P1 now';
+    $('pairCount').textContent = left;
+    const t = setInterval(() => {
+      left--;
+      if (left > 0) $('pairCount').textContent = left;
+      else { $('pairCount').textContent = '…'; $('pairPrompt').textContent = 'Waiting for the sensor to send the winding'; }
+    }, 1000);
+    try {
+      const stop = boxCfg.pallet_end_s || 3;
+      const last = await runCommand('pair ' + mac, 18000 + stop * 1000);
+      if (last === 'pair_ok') toast('Sensor paired');
+      else if (last === 'pair_timeout') toast('No winding from that sensor. Check the code and try again.');
+      else if (last === 'pair_bad') toast('Invalid sensor code');
+      else if (last === 'need_pin') requireAuth();
+      else toast('The box answered: ' + last);
+    } catch (e) {
+      toast(e.message || String(e));
+    } finally {
+      clearInterval(t);
+      pairing = false;
+      showPair('pairIdle');
+      await refreshConfig(false).catch(() => {});
+      refreshLog();
+    }
+  });
+  $('btnUnpair').addEventListener('click', async () => {
+    if (!boxSensor || !requireAuth()) return;
+    const ok = await confirmBox({ title: 'Unpair the sensor?', ok: 'Unpair', danger: true,
+      text: 'The box will take windings from every sensor nearby until a sensor is paired again.' });
+    if (!ok) return;
+    try {
+      await link.writeConfig({ sensor_mac: null });
+      await refreshConfig(false);
+      toast('Sensor unpaired');
+      refreshLog();
+    } catch (e) { toast('Could not save: ' + (e.message || e)); }
+  });
+
+  // ---------- Calibration on the box ----------
+  // In installation mode the box only sends pallets while calibration is on.
+  async function ensureCalOn() {
+    if (!cal || !link || boxCal || !authed) return;
+    try {
+      const last = await runCommand('cal_on', 5000);
+      if (last !== 'cal_on' && last !== 'unknown') toast('The box did not start calibration: ' + last);
+    } catch (_) {}
+  }
+  function calOff() {
+    if (!link || !boxCal) return;
+    runCommand('cal_off', 5000).catch(() => {});
+  }
+
+  // ---------- Reset ----------
+  async function doReset(kind) {
+    if (!requireAuth()) return;
+    const wrapper = kind === 'wrapper';
+    const ok = await confirmBox({
+      title: wrapper ? 'Reset for a new wrapper?' : 'Full reset?',
+      text: wrapper
+        ? 'Clears distance to centre, model, paired sensor, pause and "in service". WiFi and the MQTT login are kept. The box goes into installation mode.'
+        : 'Clears every setting as from the factory, including WiFi. The box ID, PIN and MQTT login are kept. The box goes into installation mode.',
+      ok: wrapper ? 'Reset for new wrapper' : 'Reset everything', danger: true, word: 'RESET'
+    });
+    if (!ok) return;
+    try {
+      const last = await runCommand((wrapper ? 'reset_wrapper' : 'reset_factory') + ' confirm', 10000);
+      if (last !== 'reset_wrapper_ok' && last !== 'reset_factory_ok') { toast('The box answered: ' + last); return; }
+      // The machine's cloud fields on the phone belong to the old wrapper.
+      const machineFields = ['rollP1', 'rollP2', 'prestretch', 'filmCm'];
+      const fields = wrapper ? machineFields : machineFields.concat(['customer', 'site', 'machine', 'notes']);
+      fields.forEach(f => { $(f).value = ''; });
+      setSeg('typeSeg', '');
+      document.querySelectorAll('[data-chk]').forEach(c => { c.checked = false; });
+      cal = null;
+      persistCal();
+      lsDel(calKey());
+      saveLocal();
+      showCal('calSetup');
+      await refreshConfig(true);
+      refreshLog();
+      toast(wrapper ? 'Reset for a new wrapper. The box is in installation mode.' : 'Full reset done.');
+    } catch (e) { toast(e.message || String(e)); }
+  }
+  $('btnResetWrapper').addEventListener('click', () => doReset('wrapper'));
+  $('btnResetFactory').addEventListener('click', () => doReset('factory'));
+
   // ---------- Screens ----------
   async function startSession(l, wantedId) {
     link = l;
     const cfg = await link.readConfig();
     if (wantedId && boxId && wantedId !== boxId) toast('Note: connected to PT-' + boxId + ', not PT-' + wantedId);
-    setSeg('netSeg', cfg.net || 'wifi');
-    $('wifiSsid').value = cfg.wifi_ssid || '';
-    $('wifiPass').value = '';
     $('wifiList').innerHTML = '';
     $('wifiMsg').textContent = '';
-    $('apn').value = cfg.apn || '';
-    $('sendDelay').value = cfg.pallet_end_s ?? '';
-    setB('center', cfg.laser_d_mm ?? null);
-    boxCenter = cfg.laser_d_mm ?? null;
     cal = null;
     calResult = null;
     loadLocal();
+    applyBoxConfig(cfg, true);  // after loadLocal: "in service" comes from the box
     resumeCal();
+    showPair('pairIdle');
+    $('pinInput').value = '';
+    renderLock();
+    refreshLog();
     updateDone();
 
     $('connPill').textContent = link.demo ? 'Demo' : 'Connected';
@@ -1199,6 +1653,12 @@
     lastPalletN = null;
     lastStatus = null;
     cal = null;
+    authed = false;
+    boxInService = null;
+    boxCal = false;
+    boxSensor = null;
+    boxCfg = {};
+    renderMode();
     $('connPill').textContent = 'Offline';
     $('connPill').className = 'pill';
     $('hdrSub').textContent = 'Not connected';
@@ -1288,23 +1748,39 @@
       if (bad) { bad.closest('details.card').open = true; bad.scrollIntoView({ block: 'center' }); }
       return;
     }
+    // Change one field: only the box fields that differ from the box are sent.
+    const sd = num($('sendDelay').value);
+    const model = segValue('modelSeg');
+    const want = {
+      net: segValue('netSeg') || 'wifi',
+      wifi_ssid: $('wifiSsid').value.trim(),
+      apn: $('apn').value.trim(),
+      pallet_end_s: sd == null ? null : Math.round(sd),
+      laser_d_mm: Math.round(getB('center')),
+      model: model ? Number(model) : null
+    };
+    const diff = {};
+    for (const [k, v] of Object.entries(want)) {
+      if (k === 'model' && !('model' in boxCfg)) continue;  // box-0.8.0
+      if (v !== (boxCfg[k] ?? (typeof v === 'string' ? '' : null))) diff[k] = v;
+    }
+    if ($('wifiPass').value) diff.wifi_pass = $('wifiPass').value;
+    const boxChanges = Object.keys(diff).length > 0;
+    if (boxChanges && !requireAuth()) return;
     $('btnSave').disabled = true;
     $('btnSave').textContent = 'Saving…';
     try {
-      const sd = num($('sendDelay').value);
-      const center = Math.round(getB('center'));
-      await link.writeConfig({
-        net: segValue('netSeg') || 'wifi',
-        wifi_ssid: $('wifiSsid').value.trim(),
-        wifi_pass: $('wifiPass').value,
-        apn: $('apn').value.trim(),
-        pallet_end_s: sd == null ? null : Math.round(sd),
-        laser_d_mm: center
-      });
+      if (boxChanges) {
+        await link.writeConfig(diff);
+        await refreshConfig(false);
+        const missed = Object.keys(diff).filter(k => k !== 'wifi_pass' && diff[k] !== (boxCfg[k] ?? (typeof diff[k] === 'string' ? '' : null)));
+        if (missed.length) throw new Error('the box did not take ' + missed.join(', '));
+        refreshLog();
+      }
       $('wifiPass').value = '';
-      boxCenter = center;
       saveLocal();
-      toast('Saved on the box. Cloud fields saved on the phone.');
+      toast(boxChanges ? 'Saved on the box (' + Object.keys(diff).join(', ') + '). Cloud fields saved on the phone.'
+                       : 'Nothing changed on the box. Cloud fields saved on the phone.');
     } catch (e) {
       toast('Could not save: ' + (e.message || e));
     } finally {

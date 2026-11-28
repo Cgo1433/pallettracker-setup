@@ -1123,7 +1123,7 @@
     const cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', pallet_end_s: 3, laser_d_mm: 1315,
                   model: 4, sensor_mac: null, in_service: false };
     const s = { id: id || '441BF69793E8', fw: 'demo', seq: 0, last: '', auth: false, locked_s: 0, in_service: false,
-                cal: false, sensor_mac: null, net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71,
+                cal: false, sensor_mac: null, sensor_keyed: false, queue_len: 2, net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71,
                 sensor_batt_mv: 2985, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
     let tick = 0, fails = 0, lockedUntil = 0;
     const log = [];
@@ -1166,7 +1166,7 @@
         for (const k of Object.keys(c)) {
           if (k === 'wifi_pass') { if (c[k]) addLog('app', 'wifi_pass changed'); continue; }
           if (k === 'sensor_mac') {
-            if (!c[k] && cfg.sensor_mac) { addLog('app', 'sensor_mac ' + cfg.sensor_mac + ' -> none'); cfg.sensor_mac = null; }
+            if (!c[k] && cfg.sensor_mac) { addLog('app', 'sensor_mac ' + cfg.sensor_mac + ' -> none'); cfg.sensor_mac = null; s.sensor_keyed = false; }
             continue;
           }
           if (cfg[k] !== c[k]) { addLog('app', k + ' ' + show(cfg[k]) + ' -> ' + show(c[k])); cfg[k] = c[k]; }
@@ -1190,13 +1190,22 @@
         if (name === 'reset_counts') { s.p1 = 0; s.p2 = 0; return finish('reset_ok', 100); }
         if (name === 'test_packet') return finish('test_ok_new', 1500);
         if (name === 'wifi_scan') return finish('wifi_ok', 2000);
+        // The demo pretends to be offline, so the two queued pallets stay.
+        if (name === 'flush_queue') return finish(s.queue_len ? 'flush_left' : 'flush_ok', 2000);
         if (!['pair', 'cal_on', 'cal_off', 'reboot', 'reset_wrapper', 'reset_factory'].includes(name)) return finish('unknown', 100);
         if (!s.auth) return finish('need_pin', 100);
         if (name === 'pair') {
           const m = parseSensorMac(arg);
           if (!m) return finish('pair_bad', 100);
           // The demo pretends the magnet was used after 2 s and the sensor stops after 3 s.
-          return setTimeout(() => { addLog('app', 'sensor_mac ' + (cfg.sensor_mac || 'none') + ' -> ' + m); cfg.sensor_mac = m; finish('pair_ok', 0); }, 5500);
+          return setTimeout(() => {
+            addLog('app', 'sensor_mac ' + (cfg.sensor_mac || 'none') + ' -> ' + m);
+            cfg.sensor_mac = m;
+            s.sensor_keyed = false;
+            finish('pair_ok', 0);
+            // The box writes its key during the sensor's next burst.
+            setTimeout(() => { addLog('box', 'key written to sensor ' + m.toLowerCase()); s.sensor_keyed = true; }, 3000);
+          }, 5500);
         }
         if (name === 'cal_on') {
           if (!cfg.sensor_mac) return finish('need_sensor', 100);
@@ -1213,6 +1222,7 @@
           if (arg !== 'confirm') return finish('need_confirm', 100);
           Object.assign(cfg, { laser_d_mm: null, model: null, sensor_mac: null, pallet_end_s: 3, in_service: false });
           s.cal = false;
+          s.sensor_keyed = false;
           if (name === 'reset_factory') Object.assign(cfg, { net: 'wifi', wifi_ssid: '', apn: '' });
           addLog('app', name === 'reset_wrapper' ? 'reset_wrapper (new wrapper: D, model, sensor, pallet_end_s, in_service)'
                                                  : 'reset_factory (all settings except box ID, PIN and MQTT login)');
@@ -1401,7 +1411,11 @@
 
   function renderSensor() {
     if (pairing) return;
-    $('sensorMacText').textContent = boxSensor || 'Not paired (the box hears every sensor)';
+    let text = boxSensor || 'Not paired (the box hears every sensor)';
+    if (boxSensor && lastStatus && 'sensor_keyed' in lastStatus) {
+      text += lastStatus.sensor_keyed ? '  ·  key confirmed' : '  ·  key not confirmed yet';
+    }
+    $('sensorMacText').textContent = text;
     $('btnUnpair').disabled = !boxSensor;
   }
 
@@ -1590,6 +1604,23 @@
   async function doReset(kind) {
     if (!requireAuth()) return;
     const wrapper = kind === 'wrapper';
+    if (!wrapper && lastStatus && 'queue_len' in lastStatus) {
+      // Full reset clears WiFi: send the pallet queue first (decision 2026-11-28).
+      toast('Sending queued pallets…');
+      let last = '';
+      try { last = await runCommand('flush_queue', 40000); } catch (_) {}
+      const left = lastStatus ? lastStatus.queue_len || 0 : 0;
+      if (last !== 'flush_ok' && left > 0) {
+        const go = await confirmBox({
+          title: left + (left === 1 ? ' pallet is' : ' pallets are') + ' still waiting',
+          text: 'The box could not send ' + (left === 1 ? 'it' : 'them') + ' to the cloud. ' +
+                'A full reset clears WiFi, so ' + (left === 1 ? 'it stays' : 'they stay') +
+                ' in the box until it is online again. Nothing is deleted.',
+          ok: 'Continue anyway', danger: true
+        });
+        if (!go) return;
+      }
+    }
     const ok = await confirmBox({
       title: wrapper ? 'Reset for a new wrapper?' : 'Full reset?',
       text: wrapper

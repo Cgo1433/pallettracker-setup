@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f172a">
+<title>Pallettracker Setup</title>
+<style>
+  :root {
+    --bg: #f2f4f7;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --brand: #0f766e;
+    --brand-soft: #ccfbf1;
+    --ok: #15803d;
+    --warn: #b45309;
+    --bad: #b91c1c;
+    --input: #f8fafc;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --line: #1f2937;
+      --brand: #2dd4bf;
+      --brand-soft: #134e4a;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --bad: #f87171;
+      --input: #0f172a;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg);
+    padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { font-size: 13px; color: var(--muted); }
+  header .right { display: flex; gap: 6px; align-items: center; }
+  .pill {
+    font-size: 13px; padding: 4px 10px; border-radius: 999px;
+    background: var(--line); color: var(--muted); white-space: nowrap;
+  }
+  .pill.ok { background: var(--brand-soft); color: var(--brand); }
+  .pill.demo { background: #fef3c7; color: #92400e; }
+  button.pill { border: 0; font: inherit; font-size: 13px; color: var(--text); }
+  main { padding: 12px 16px; max-width: 560px; margin: 0 auto; }
+  .card {
+    background: var(--card); border-radius: var(--radius);
+    margin-bottom: 12px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .card > summary {
+    list-style: none; cursor: pointer;
+    padding: 14px 16px; display: flex; align-items: center; gap: 12px;
+    font-weight: 600;
+  }
+  .card > summary::-webkit-details-marker { display: none; }
+  .card > summary .num {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 14px;
+    background: var(--line); color: var(--muted); flex: none;
+  }
+  .card.done > summary .num { background: var(--brand); color: #fff; }
+  .card > summary .chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+  .card[open] > summary .chev { transform: rotate(90deg); }
+  .body { padding: 0 16px 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=password], input[type=number], input[type=date], textarea {
+    width: 100%; font: inherit; color: var(--text);
+    background: var(--input); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 12px;
+    -webkit-appearance: none; appearance: none;
+  }
+  input:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  input[readonly] { color: var(--muted); }
+  input.invalid { border-color: var(--bad); }
+  textarea { min-height: 90px; resize: vertical; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; min-width: 0; }
+  .inrow { display: flex; gap: 8px; }
+  .inrow input { flex: 1; min-width: 0; }
+  .iconbtn {
+    flex: none; width: 48px; border: 0; border-radius: 10px;
+    background: var(--brand); color: #fff; display: grid; place-items: center;
+  }
+  .seg {
+    display: flex; background: var(--input); border: 1px solid var(--line);
+    border-radius: 10px; padding: 3px; gap: 3px;
+  }
+  .seg button {
+    flex: 1; border: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 15px; padding: 9px 4px; border-radius: 8px;
+  }
+  .seg button.on { background: var(--brand); color: #fff; font-weight: 600; }
+  .btn {
+    display: block; width: 100%; border: 0; border-radius: 12px;
+    font: inherit; font-weight: 600; padding: 14px; margin-top: 14px;
+    background: var(--brand); color: #fff;
+  }
+  .btn.secondary { background: var(--line); color: var(--text); }
+  .btn:disabled, .iconbtn:disabled { opacity: .5; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .stat {
+    background: var(--input); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px;
+  }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .sig.good { color: var(--ok); } .sig.mid { color: var(--warn); } .sig.bad { color: var(--bad); }
+  .check { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .check:last-child { border-bottom: 0; }
+  .check input { width: 22px; height: 22px; accent-color: var(--brand); flex: none; margin: 0; }
+  .check span { font-size: 15px; }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 1.4em; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--line); color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .wifilist { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .wifilist:empty { display: none; }
+  .wifilist button {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    border: 0; border-bottom: 1px solid var(--line); background: var(--input); color: var(--text);
+    font: inherit; padding: 11px 12px; text-align: left;
+  }
+  .wifilist button:last-child { border-bottom: 0; }
+  .wifilist button.on { background: var(--brand-soft); }
+  .wifilist .ssid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wifilist .meta { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .calbox { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .caltitle { font-weight: 600; margin-bottom: 4px; }
+  .calprog { font-size: 15px; font-weight: 600; margin-top: 12px; }
+  .callist { font-size: 14px; margin-top: 8px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+  .callist b { font-weight: 600; }
+  .note { font-size: 14px; background: var(--brand-soft); color: var(--text); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .note.lock { background: #fef3c7; color: #92400e; }
+  .calrow { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; margin-top: 10px; background: var(--input); }
+  .calrow .calhead { font-size: 14px; font-weight: 600; }
+  .calrow .calhead span { font-weight: 400; color: var(--muted); }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .row3 label { margin-top: 8px; }
+  .row3 input { padding: 9px 8px; background: var(--card); }
+  .adv { margin-top: 14px; }
+  .adv > summary { font-size: 14px; color: var(--muted); cursor: pointer; }
+  .savebar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    background: var(--bg); border-top: 1px solid var(--line);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .savebar .btn { margin: 0 auto; max-width: 528px; }
+  .connect { text-align: center; padding: 32px 8px; }
+  .connect .logo {
+    width: 72px; height: 72px; border-radius: 20px; margin: 0 auto 16px;
+    background: var(--brand); color: #fff; display: grid; place-items: center;
+  }
+  .connect p { color: var(--muted); }
+  .connect .field { text-align: left; margin-top: 20px; }
+  .warn {
+    background: #fef3c7; color: #92400e; border-radius: 10px;
+    padding: 12px; font-size: 14px; text-align: left; margin: 16px 0;
+  }
+  .link { background: none; border: 0; color: var(--brand); font: inherit; margin-top: 18px; text-decoration: underline; }
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 40;
+    background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px;
+    font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw;
+  }
+  .toast.show { opacity: 1; }
+  .scanner {
+    position: fixed; inset: 0; z-index: 30; background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .scanner video { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+  .scanner .frame {
+    position: relative; width: 64vw; max-width: 280px; aspect-ratio: 1;
+    border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45);
+  }
+  .scanner .txt { position: relative; color: #fff; margin-top: 20px; font-size: 15px; text-align: center; padding: 0 24px; }
+  .scanner .close {
+    position: absolute; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom));
+    width: auto; max-width: 528px; margin: 0 auto;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Pallettracker Setup</h1>
+    <div class="sub" id="hdrSub">Not connected</div>
+  </div>
+  <div class="right">
+    <button type="button" class="pill" id="unitBtn" aria-label="Switch units">Metric</button>
+    <span class="pill" id="connPill">Offline</span>
+  </div>
+</header>
+
+<main>
+  <!-- Connect -->
+  <section id="screenConnect" class="connect">
+    <div class="logo">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>
+    </div>
+    <h2>Connect to the box</h2>
+    <p>Scan the QR code on the box, or type the box ID. Stand close to the box.</p>
+    <div class="field">
+      <label for="connId">Box ID</label>
+      <div class="inrow">
+        <input type="text" id="connId" placeholder="e.g. 0042" autocapitalize="characters" autocorrect="off" spellcheck="false">
+        <button type="button" class="iconbtn" id="btnScan" aria-label="Scan QR code">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+        </button>
+      </div>
+      <div class="hint">Without an ID, the phone shows every box nearby.</div>
+    </div>
+    <div class="warn hidden" id="noBle">
+      This browser can't use Bluetooth. Open the page in <b>Bluefy</b> on iPhone, or in Chrome on Android/PC.
+    </div>
+    <button class="btn" id="btnConnect">Connect via Bluetooth</button>
+    <button class="link" id="btnDemo">Try demo mode without a box</button>
+  </section>
+
+  <!-- Setup -->
+  <section id="screenSetup" class="hidden">
+
+    <details class="card" id="c1" open>
+      <summary><span class="num">1</span>Identification<span class="chev">›</span></summary>
+      <div class="body">
+        <label>Box ID</label>
+        <input type="text" id="boxId" readonly>
+        <label for="customer">Customer</label>
+        <input type="text" id="customer" autocomplete="organization">
+        <label for="site">Site</label>
+        <input type="text" id="site">
+        <label for="machine">Machine / line</label>
+        <input type="text" id="machine" placeholder="e.g. Line 2">
+        <div class="row">
+          <div>
+            <label for="installer">Installer</label>
+            <input type="text" id="installer" autocomplete="name">
+          </div>
+          <div>
+            <label for="date">Date</label>
+            <input type="date" id="date">
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card" id="c2">
+      <summary><span class="num">2</span>Connectivity<span class="chev">›</span></summary>
+      <div class="body">
+        <label>Preferred network</label>
+        <div class="seg" id="netSeg">
+          <button type="button" data-v="wifi">WiFi</button>
+          <button type="button" data-v="lte">4G (IoT SIM)</button>
+        </div>
+
+        <div id="wifiBox">
+          <button class="btn secondary" id="btnWifiScan">Search for WiFi networks</button>
+          <div class="wifilist" id="wifiList"></div>
+          <div class="msg" id="wifiMsg"></div>
+          <label for="wifiSsid">WiFi network</label>
+          <input type="text" id="wifiSsid" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pick from the list or type the name">
+          <label for="wifiPass">WiFi password</label>
+          <input type="password" id="wifiPass" autocomplete="off" placeholder="Unchanged">
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="k">WiFi</div><div class="v sig" id="sWifi">–</div></div>
+          <div class="stat"><div class="k">4G</div><div class="v sig" id="sLte">–</div></div>
+          <div class="stat"><div class="k">Sensor unit</div><div class="v sig" id="sSensor">–</div></div>
+          <div class="stat"><div class="k">Sensor battery</div><div class="v" id="sBatt">–</div></div>
+        </div>
+
+        <details class="adv">
+          <summary>Advanced: 4G APN</summary>
+          <label for="apn">APN</label>
+          <input type="text" id="apn" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <div class="hint">Set during production to match the IoT SIM. Normally doesn't need changing.</div>
+        </details>
+
+        <button class="btn secondary" id="btnTest">Send test packet</button>
+        <div class="msg" id="testMsg"></div>
+      </div>
+    </details>
+
+    <details class="card" id="c3">
+      <summary><span class="num">3</span>Timing<span class="chev">›</span></summary>
+      <div class="body">
+        <label for="sendDelay">Delay before sending a packet (seconds)</label>
+        <input type="number" id="sendDelay" inputmode="numeric" min="0" max="3600" step="1">
+        <div class="hint">How long the box waits after wrapping stops before it sends the packet.</div>
+      </div>
+    </details>
+
+    <details class="card" id="c4">
+      <summary><span class="num">4</span>Machine and geometry<span class="chev">›</span></summary>
+      <div class="body">
+        <label for="center">Distance from laser to centre (<span class="u" data-u="mm"></span>)</label>
+        <input type="number" id="center" data-unit="mm" inputmode="decimal" step="any">
+        <div class="hint">Measure from the laser lens to the centre of rotation. Stored on the box, which uses it to calculate the pallet circumference. Fine-tuned by the calibration below.</div>
+        <label>Machine type <span class="badge">cloud</span></label>
+        <div class="seg" id="typeSeg">
+          <button type="button" data-v="semi">Semi</button>
+          <button type="button" data-v="arm">Arm</button>
+          <button type="button" data-v="ring">Ring</button>
+        </div>
+        <div class="row">
+          <div>
+            <label for="rollP1">Roller P1 Ø (<span class="u" data-u="mm"></span>) <span class="badge">cloud</span></label>
+            <input type="number" id="rollP1" data-unit="mm" inputmode="decimal" step="any">
+          </div>
+          <div>
+            <label for="rollP2">Roller P2 Ø (<span class="u" data-u="mm"></span>) <span class="badge">cloud</span></label>
+            <input type="number" id="rollP2" data-unit="mm" inputmode="decimal" step="any">
+          </div>
+        </div>
+        <label for="prestretch">Pre-stretch (%) <span class="badge">cloud</span></label>
+        <input type="number" id="prestretch" inputmode="numeric" min="0" max="400" step="1" placeholder="e.g. 250">
+        <label for="filmCm">Manual film length per pallet (<span class="u" data-u="cmL"></span>) <span class="badge">cloud</span></label>
+        <input type="number" id="filmCm" data-unit="cmL" inputmode="decimal" step="any" placeholder="Found by the calibration">
+        <div class="hint">Film the operator pulls over and ties to the pallet. The cloud adds it as a fixed length per pallet.</div>
+      </div>
+    </details>
+
+    <details class="card" id="c5">
+      <summary><span class="num">5</span>Calibration and checks<span class="chev">›</span></summary>
+      <div class="body">
+        <div class="stats">
+          <div class="stat"><div class="k">P1 pulses</div><div class="v" id="sP1">–</div></div>
+          <div class="stat"><div class="k">P2 pulses</div><div class="v" id="sP2">–</div></div>
+          <div class="stat"><div class="k">Laser</div><div class="v" id="sLaser">–</div></div>
+          <div class="stat"><div class="k">Last pallet</div><div class="v" id="sPallet">–</div></div>
+        </div>
+        <button class="btn secondary" id="btnReset">Reset counters</button>
+
+        <div class="calbox">
+          <div class="caltitle">Calibrate circumference and film</div>
+          <div class="hint">Run <b id="calNText">5</b> pallets of one pallet type in normal production. The app corrects the distance to centre and finds the manual film length the box doesn't register.</div>
+          <div class="note">✂️ Cut the film <b>halfway between the pallet and the carriage</b> every time. Otherwise the calibration will be wrong.</div>
+          <div class="note lock" id="calLock">Fill in and save <b>roller P1 diameter</b> in section 4 before calibrating.</div>
+          <div id="calSetup">
+            <div class="row">
+              <div>
+                <label for="calL">Length (<span class="u" data-u="cm"></span>)</label>
+                <input type="number" id="calL" data-unit="cm" inputmode="decimal" step="any">
+              </div>
+              <div>
+                <label for="calW">Width (<span class="u" data-u="cm"></span>)</label>
+                <input type="number" id="calW" data-unit="cm" inputmode="decimal" step="any">
+              </div>
+            </div>
+            <button class="btn" id="btnCalStart">Start calibration</button>
+          </div>
+          <div id="calRun" class="hidden">
+            <div class="calprog" id="calProg"></div>
+            <div class="calrow" id="calCur">
+              <div class="calhead" id="calCurHead"></div>
+              <div class="hint">Weigh the film from the pallet, and read the system's weight and length for the pallet in the cloud.</div>
+              <div class="row3">
+                <div><label for="calReal">Weighed (<span class="u" data-u="g"></span>)</label><input type="number" id="calReal" data-unit="g" inputmode="decimal" step="any"></div>
+                <div><label for="calSys">System (<span class="u" data-u="g"></span>)</label><input type="number" id="calSys" data-unit="g" inputmode="decimal" step="any"></div>
+                <div><label for="calLen">System (<span class="u" data-u="m"></span>)</label><input type="number" id="calLen" data-unit="m" inputmode="decimal" step="any"></div>
+              </div>
+              <div class="callist" id="calCurTest"></div>
+              <div class="row">
+                <div><button class="btn secondary" id="btnCalRedo">Run again</button></div>
+                <div><button class="btn" id="btnCalSave" disabled>Save pallet</button></div>
+              </div>
+            </div>
+            <div class="callist" id="calSaved"></div>
+            <div class="msg" id="calNote"></div>
+            <div class="row">
+              <div><button class="btn secondary" id="btnCalCancel">Cancel</button></div>
+              <div><button class="btn" id="btnCalNow" disabled>Calculate</button></div>
+            </div>
+          </div>
+          <div id="calResult" class="hidden">
+            <div class="callist" id="calSummary"></div>
+            <div class="row">
+              <div><button class="btn secondary" id="btnCalDiscard">Discard</button></div>
+              <div><button class="btn" id="btnCalApply">Use calibration</button></div>
+            </div>
+          </div>
+          <button class="btn secondary hidden" id="btnCalRestart">↺ Restart calibration</button>
+          <button class="link hidden" id="btnCalUndo"></button>
+        </div>
+        <div style="margin-top:12px">
+          <label class="check"><input type="checkbox" data-chk="p1"><span>P1 counts when the roller is turned by hand</span></label>
+          <label class="check"><input type="checkbox" data-chk="p2"><span>P2 counts when the roller is turned by hand</span></label>
+          <label class="check"><input type="checkbox" data-chk="aim"><span>The laser hits the load, not the mast or the arm</span></label>
+          <label class="check"><input type="checkbox" data-chk="ref"><span>Circumference and film calibration done</span></label>
+          <label class="check"><input type="checkbox" data-chk="wrap"><span>Test wrap done, and the packet is visible in the cloud</span></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card" id="c6">
+      <summary><span class="num">6</span>Documentation<span class="chev">›</span></summary>
+      <div class="body">
+        <label for="notes">Notes</label>
+        <textarea id="notes" placeholder="Anything special about this installation"></textarea>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="inService"><span><b>The box is ready and in service</b></span></label>
+        <div class="hint">Photos and firmware updates come in the native app.</div>
+      </div>
+    </details>
+
+    <button class="btn secondary" id="btnDisconnect">Disconnect</button>
+  </section>
+</main>
+
+<div class="savebar hidden" id="saveBar">
+  <button class="btn" id="btnSave">Save</button>
+</div>
+
+<!-- QR scanner -->
+<div class="scanner hidden" id="scanner">
+  <video id="scanVideo" playsinline muted></video>
+  <div class="frame"></div>
+  <div class="txt">Hold the QR code on the box inside the frame</div>
+  <button class="btn secondary close" id="btnScanClose">Cancel</button>
+</div>
+<input type="file" id="scanFile" accept="image/*" capture="environment" class="hidden">
+<canvas id="scanCanvas" class="hidden"></canvas>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // See docs/BLE-MONTAGE.md
+  const SVC = '8f1d0001-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const CH_CONFIG = '8f1d0002-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const CH_STATUS = '8f1d0003-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const CH_CMD = '8f1d0004-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const CH_WIFI = '8f1d0005-5c2b-4a7e-9b3d-2f6c1a0e7b01';
+  const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+
+  const $ = (id) => document.getElementById(id);
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  let link = null;        // { readConfig, writeConfig, command, readWifi, disconnect }
+  let boxId = '';
+  let seq = -1;           // latest command sequence from the box
+  const waiters = [];     // commands waiting for a reply
+  let lastStatus = null;
+
+  // ---------- Helpers ----------
+  function toast(text) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function num(v) {
+    if (v === '' || v == null) return null;
+    const n = Number(String(v).replace(',', '.'));
+    return isNaN(n) ? null : n;
+  }
+
+  function median(a) {
+    const s = [...a].sort((x, y) => x - y);
+    const h = s.length >> 1;
+    return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+  }
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
+
+  // ---------- Units ----------
+  // The box and the cloud always get metric values (mm, cm, m, g).
+  // Only what the user sees and types is converted.
+  const UNIT = {
+    mm:  { m: 'mm', i: 'in', f: 25.4,    md: 0, id: 2 },
+    cm:  { m: 'cm', i: 'in', f: 2.54,    md: 1, id: 1 },
+    m:   { m: 'm',  i: 'ft', f: 0.3048,  md: 2, id: 2 },
+    g:   { m: 'g',  i: 'oz', f: 28.3495, md: 0, id: 2 },
+    cmL: { m: 'cm', i: 'ft', f: 30.48,   md: 0, id: 2 }   // long lengths (film)
+  };
+  let imperial = lsGet('pt-units') === 'imperial';
+
+  function uName(u) { return imperial ? UNIT[u].i : UNIT[u].m; }
+  function round(x, d) { const p = Math.pow(10, d); return Math.round(x * p) / p; }
+  function toBase(v, u) { const n = num(v); return n == null ? null : (imperial ? n * UNIT[u].f : n); }
+  function fromBase(b, u) {
+    if (b == null || b === '') return '';
+    return String(round(imperial ? b / UNIT[u].f : b, imperial ? UNIT[u].id : UNIT[u].md));
+  }
+  // Display text with a fixed number of decimals, e.g. "3.30 m" / "10.83 ft".
+  function fixedQ(b, u) {
+    const U = UNIT[u];
+    return (imperial ? b / U.f : b).toFixed(imperial ? U.id : U.md);
+  }
+  function fmtQ(b, u, sign) {
+    if (b == null) return '–';
+    return (sign && b >= 0 ? '+' : '') + fixedQ(b, u) + ' ' + uName(u);
+  }
+  function getB(id) { const el = $(id); return toBase(el.value, el.dataset.unit); }
+  function setB(id, b) { const el = $(id); el.value = fromBase(b, el.dataset.unit); }
+
+  function applyUnitLabels() {
+    document.querySelectorAll('.u').forEach(s => { s.textContent = uName(s.dataset.u); });
+    $('unitBtn').textContent = imperial ? 'Imperial' : 'Metric';
+  }
+
+  function switchUnits() {
+    const inputs = [...document.querySelectorAll('input[data-unit]')];
+    const base = inputs.map(el => toBase(el.value, el.dataset.unit));
+    imperial = !imperial;
+    lsSet('pt-units', imperial ? 'imperial' : 'metric');
+    inputs.forEach((el, i) => { el.value = fromBase(base[i], el.dataset.unit); });
+    applyUnitLabels();
+    if (cal) renderCalRun();
+    if (calResult) renderCalSummary();
+    if (lastStatus) onStatus(lastStatus);
+    renderUndoLabel();
+  }
+  $('unitBtn').addEventListener('click', switchUnits);
+
+  // ---------- Segmented controls ----------
+  function segValue(id) {
+    const on = $(id).querySelector('button.on');
+    return on ? on.dataset.v : '';
+  }
+  function setSeg(id, v) {
+    $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    if (id === 'netSeg') $('wifiBox').classList.toggle('hidden', v === 'lte');
+  }
+  document.querySelectorAll('.seg').forEach(seg => {
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (b) { setSeg(seg.id, b.dataset.v); updateDone(); }
+    });
+  });
+
+  function rssiClass(dbm) { return dbm >= -67 ? 'good' : dbm >= -80 ? 'mid' : 'bad'; }
+  function rssiText(el, dbm) {
+    el.classList.remove('good', 'mid', 'bad');
+    if (dbm === null || dbm === undefined) { el.textContent = '–'; return; }
+    el.classList.add(rssiClass(dbm));
+    el.innerHTML = dbm + ' <small>dBm</small>';
+  }
+  function qText(el, b, u) {
+    el.innerHTML = b == null ? '–' : fixedQ(b, u) + ' <small>' + uName(u) + '</small>';
+  }
+
+  // ID from QR code or keyboard: "PT-0042", "0042" or a URL containing "PT-0042".
+  function parseId(text) {
+    const t = String(text || '').trim();
+    const m = t.match(/PT-([A-Za-z0-9]{1,16})\b/i);
+    if (m) return m[1].toUpperCase();
+    if (/^[A-Za-z0-9]{1,16}$/.test(t)) return t.toUpperCase();
+    return null;
+  }
+
+  // ---------- Local storage of cloud fields (until a cloud API exists) ----------
+  // Unit fields are stored in metric.
+  const CLOUD_FIELDS = ['customer', 'site', 'machine', 'installer', 'date', 'rollP1', 'rollP2', 'prestretch', 'filmCm', 'notes'];
+  function storeKey() { return 'pt-montage-' + boxId; }
+  function loadLocal() {
+    let d = null;
+    try { d = JSON.parse(lsGet(storeKey()) || 'null'); } catch (_) {}
+    CLOUD_FIELDS.forEach(f => {
+      const v = d && d[f] != null ? d[f] : '';
+      if ($(f).dataset.unit) setB(f, v === '' ? null : v); else $(f).value = v;
+    });
+    setSeg('typeSeg', d ? d.machineType : '');
+    document.querySelectorAll('[data-chk]').forEach(c => { c.checked = !!(d && d.checks && d.checks[c.dataset.chk]); });
+    $('inService').checked = !!(d && d.inService);
+    if (!$('date').value) $('date').value = new Date().toISOString().slice(0, 10);
+    if (!$('installer').value) $('installer').value = lsGet('pt-installer') || '';
+    savedRollP1 = getB('rollP1');
+  }
+  function saveLocal() {
+    const d = { boxId, machineType: segValue('typeSeg'), checks: {}, inService: $('inService').checked, savedAt: new Date().toISOString(), cloudPending: true };
+    CLOUD_FIELDS.forEach(f => { d[f] = $(f).dataset.unit ? getB(f) : $(f).value; });
+    document.querySelectorAll('[data-chk]').forEach(c => { d.checks[c.dataset.chk] = c.checked; });
+    lsSet(storeKey(), JSON.stringify(d));
+    lsSet('pt-installer', $('installer').value);
+    savedRollP1 = getB('rollP1');
+    $('calLock').classList.toggle('hidden', rollP1Ok());
+    $('btnCalStart').disabled = !rollP1Ok();
+  }
+
+  // ---------- Validation (ranges in metric) ----------
+  const RANGES = { sendDelay: [0, 3600], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], prestretch: [0, 400], filmCm: [-2000, 10000] };
+  function validate() {
+    let ok = true;
+    for (const [id, [lo, hi]] of Object.entries(RANGES)) {
+      const raw = $(id).value.trim();
+      const v = $(id).dataset.unit ? getB(id) : num(raw);
+      const bad = raw !== '' && (v == null || v < lo || v > hi);
+      $(id).classList.toggle('invalid', bad);
+      if (bad) ok = false;
+    }
+    for (const id of ['sendDelay', 'center']) {
+      if ($(id).value.trim() === '') { $(id).classList.add('invalid'); ok = false; }
+    }
+    return ok;
+  }
+
+  function updateDone() {
+    const filled = ids => ids.every(id => $(id).value.trim() !== '');
+    const chk = k => document.querySelector(`[data-chk="${k}"]`).checked;
+    $('c1').classList.toggle('done', filled(['customer', 'site', 'machine', 'installer']));
+    $('c2').classList.toggle('done', segValue('netSeg') === 'lte' || (segValue('netSeg') === 'wifi' && filled(['wifiSsid'])));
+    $('c3').classList.toggle('done', filled(['sendDelay']));
+    $('c4').classList.toggle('done', filled(['center', 'rollP1', 'rollP2', 'prestretch']) && !!segValue('typeSeg'));
+    $('c5').classList.toggle('done', ['p1', 'p2', 'aim', 'ref', 'wrap'].every(chk));
+    $('c6').classList.toggle('done', $('inService').checked);
+  }
+  document.addEventListener('input', updateDone);
+  document.addEventListener('change', updateDone);
+
+  // ---------- Status from the box ----------
+  function onStatus(s) {
+    lastStatus = s;
+    if (s.id) { boxId = s.id; $('boxId').value = 'PT-' + s.id; }
+    $('hdrSub').textContent = 'PT-' + (s.id || '?') + (s.fw ? ' · ' + s.fw : '');
+    rssiText($('sWifi'), s.wifi_rssi);
+    rssiText($('sLte'), s.lte_rssi);
+    rssiText($('sSensor'), s.sensor_rssi);
+    $('sBatt').innerHTML = s.sensor_batt == null ? '–' : s.sensor_batt + ' <small>%</small>';
+    $('sP1').textContent = s.p1 ?? '–';
+    $('sP2').textContent = s.p2 ?? '–';
+    qText($('sLaser'), s.laser_mm, 'mm');
+    qText($('sPallet'), s.pallet_c_m, 'm');
+    if (typeof s.pallet_n === 'number') onPallet(s.pallet_n, s.pallet_c_m);
+
+    if (typeof s.seq === 'number' && s.seq !== seq) {
+      seq = s.seq;
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        if (seq > waiters[i].after) { waiters[i].resolve(s.last || ''); waiters.splice(i, 1); }
+      }
+    }
+  }
+
+  // Send a command and wait until the box reports it done (seq counts up).
+  function runCommand(cmd, timeoutMs) {
+    const after = seq;
+    return new Promise((resolve, reject) => {
+      const w = { after, resolve };
+      waiters.push(w);
+      const timer = setTimeout(() => {
+        const i = waiters.indexOf(w);
+        if (i >= 0) { waiters.splice(i, 1); reject(new Error('No reply from the box')); }
+      }, timeoutMs);
+      w.resolve = v => { clearTimeout(timer); resolve(v); };
+      link.command(cmd).catch(e => {
+        const i = waiters.indexOf(w);
+        if (i >= 0) waiters.splice(i, 1);
+        clearTimeout(timer);
+        reject(e);
+      });
+    });
+  }
+
+  // ---------- Circumference and film calibration ----------
+  // Pallets are run and saved ONE AT A TIME. For each pallet the box reports the
+  // circumference, the installer enters the weights, sees the result for that
+  // pallet and saves it. The run is kept on the phone, so a reload doesn't lose it.
+  //
+  // Circumference: circumference = 8 x D - (sum of the four side distances), so a
+  // 1 mm error in D gives an 8 mm error in the circumference, whatever the pallet's
+  // size and position. D (center_mm) is corrected by (tape - median) / 8.
+  // Film: film pulled over and tied on by hand isn't registered. It is found as a
+  // FIXED length per pallet, not a percentage:
+  //   missing length = (weighed g - system g) / (system g / system m)
+  // The median across the pallets is added to the current manual length.
+  // No rejections: laser and scale tolerances are accepted.
+  const CAL_N = 5;
+  let cal = null;          // { trueM, saved: [{ c, real, sys, len }], cur: { c } | null, w, centerAtStart, filmAtStart }
+  let calResult = null;    // { center, filmCm, ...numbers for the summary }
+  let lastPalletN = null;
+  let boxCenter = null;    // center_mm as stored on the box
+  let savedRollP1 = null;  // roller P1 diameter as saved (mm)
+
+  function calKey() { return 'pt-cal-' + boxId; }
+  function calRunKey() { return 'pt-calrun-' + boxId; }
+  function persistCal() { if (cal) lsSet(calRunKey(), JSON.stringify(cal)); else lsDel(calRunKey()); }
+  function calUndoInfo() {
+    try { return JSON.parse(lsGet(calKey()) || 'null'); } catch (_) { return null; }
+  }
+  function rollP1Ok() { return savedRollP1 > 0; }
+
+  // Missing film on one pallet in cm, or null if the weights aren't complete.
+  function missingCm(real, sys, len) {
+    return real > 0 && sys > 0 && len > 0 ? Math.round((real - sys) / (sys / len) * 100) : null;
+  }
+
+  function renderUndoLabel() {
+    const u = calUndoInfo();
+    if (u) $('btnCalUndo').textContent = 'Undo calibration (back to ' + fmtQ(u.center, 'mm') +
+      ', ' + (u.filmCm == null ? 'no' : fmtQ(u.filmCm, 'cmL')) + ' film)';
+  }
+
+  function showCal(part) {
+    ['calSetup', 'calRun', 'calResult'].forEach(id => $(id).classList.toggle('hidden', id !== part));
+    $('calLock').classList.toggle('hidden', rollP1Ok());
+    $('btnCalStart').disabled = !rollP1Ok();
+    $('btnCalRestart').classList.toggle('hidden', part === 'calSetup');
+    resetRestartBtn();
+    $('btnCalUndo').classList.toggle('hidden', !(part === 'calSetup' && calUndoInfo()));
+    renderUndoLabel();
+  }
+
+  function curInputs() { return { real: getB('calReal'), sys: getB('calSys'), len: getB('calLen') }; }
+  function clearCurInputs() {
+    ['calReal', 'calSys', 'calLen'].forEach(id => { $(id).value = ''; });
+    if (cal) cal.w = null;
+  }
+
+  function renderCalRun() {
+    const n = cal.saved.length;
+    const full = n >= CAL_N;
+    $('calCur').classList.toggle('hidden', full);
+    $('calProg').textContent = full ? `All ${CAL_N} pallets saved. Tap Calculate.` : `Pallet ${n + 1} of ${CAL_N}`;
+    if (!full) {
+      const cur = cal.cur;
+      $('calCurHead').innerHTML = cur
+        ? `Pallet ${n + 1} finished <span>· circumference ${cur.c == null ? 'not measured' : fmtQ(cur.c, 'm')}</span>`
+        : `Run pallet ${n + 1} <span>· waiting for the box …</span>`;
+      const w = curInputs();
+      const m = missingCm(w.real, w.sys, w.len);
+      const parts = [];
+      if (m != null) parts.push(`Missing film on this pallet: <b>${fmtQ(m, 'cmL', true)}</b>`);
+      if (cur && cur.c > 0) parts.push(`Circumference: box ${fmtQ(cur.c, 'm')} · tape ${fmtQ(cal.trueM, 'm')}`);
+      $('calCurTest').innerHTML = parts.join('<br>');
+      $('btnCalSave').disabled = !(cur && m != null);
+      $('btnCalSave').textContent = `Save pallet ${n + 1}`;
+    }
+    $('calSaved').innerHTML = cal.saved.map((s, i) =>
+      `✓ Pallet ${i + 1}: ${s.c == null ? '–' : fmtQ(s.c, 'm')} · film ${fmtQ(missingCm(s.real, s.sys, s.len), 'cmL', true)}`
+    ).join('<br>');
+    $('calNote').textContent = '';
+    $('btnCalNow').disabled = n === 0;
+  }
+
+  ['calReal', 'calSys', 'calLen'].forEach(id => $(id).addEventListener('input', () => {
+    if (!cal) return;
+    cal.w = curInputs();
+    persistCal();
+    renderCalRun();
+  }));
+
+  // A pallet finished on the box. While a finished pallet waits to be saved,
+  // further pallets are ignored, so they can't get mixed up.
+  function onPallet(n, c) {
+    if (lastPalletN === null || n === lastPalletN) { lastPalletN = n; return; }
+    lastPalletN = n;
+    if (!cal || cal.saved.length >= CAL_N || cal.cur) return;
+    cal.cur = { c: c > 0 ? c : null };
+    persistCal();
+    renderCalRun();
+    toast(`Pallet ${cal.saved.length + 1} finished – enter the weights`);
+  }
+
+  $('btnCalSave').addEventListener('click', () => {
+    const w = curInputs();
+    if (!cal || !cal.cur || missingCm(w.real, w.sys, w.len) == null) return;
+    cal.saved.push({ c: cal.cur.c, real: w.real, sys: w.sys, len: w.len });
+    cal.cur = null;
+    clearCurInputs();
+    persistCal();
+    renderCalRun();
+    toast(`Pallet ${cal.saved.length} saved`);
+  });
+
+  $('btnCalRedo').addEventListener('click', () => {
+    if (!cal) return;
+    cal.cur = null;
+    clearCurInputs();
+    persistCal();
+    renderCalRun();
+    toast('Run the pallet again');
+  });
+
+  function renderCalSummary() {
+    const r = calResult;
+    const lines = ['<b>Circumference</b>'];
+    if (r.center != null) {
+      lines.push(`Box (median of ${r.nC}): ${fmtQ(r.medC, 'm')} · Tape: ${fmtQ(r.trueM, 'm')}`,
+        `Distance to centre: <b>${fmtQ(r.centerFrom, 'mm')} → ${fmtQ(r.center, 'mm')}</b> (${fmtQ(r.center - r.centerFrom, 'mm', true)})`);
+    } else {
+      lines.push('No circumference measured – distance to centre is not changed.');
+    }
+    lines.push('', '<b>Film</b>',
+      `Missing length (median of ${r.nF}): ${fmtQ(r.addCm, 'cmL', true)}`,
+      `Manual film length per pallet: <b>${fmtQ(r.filmFrom, 'cmL')} → ${fmtQ(r.filmCm, 'cmL')}</b>`);
+    $('calSummary').innerHTML = lines.join('<br>');
+  }
+
+  function finishCal() {
+    const r = { center: null, filmCm: null, trueM: cal.trueM, centerFrom: cal.centerAtStart };
+
+    const cs = cal.saved.map(s => s.c).filter(c => c > 0);
+    if (cs.length) {
+      r.nC = cs.length;
+      r.medC = median(cs);
+      r.center = cal.centerAtStart + Math.round((cal.trueM - r.medC) * 1000 / 8);
+    }
+
+    // Every saved pallet has its weights, so there is always a film result.
+    const extras = cal.saved.map(s => missingCm(s.real, s.sys, s.len));
+    r.nF = extras.length;
+    r.addCm = Math.round(median(extras));
+    r.filmFrom = cal.filmAtStart == null ? 0 : cal.filmAtStart;
+    r.filmCm = Math.round(r.filmFrom + r.addCm);
+
+    calResult = r;
+    renderCalSummary();
+    cal = null;
+    persistCal();
+    showCal('calResult');
+  }
+
+  async function setCenter(mm) {
+    await link.writeConfig({ center_mm: mm });
+    boxCenter = mm;
+    setB('center', mm);
+  }
+
+  function newCal() {
+    const l = getB('calL'), w = getB('calW');
+    return { trueM: 2 * (l + w) / 100, saved: [], cur: null, w: null, centerAtStart: boxCenter, filmAtStart: getB('filmCm') };
+  }
+
+  function beginCal() {
+    cal = newCal();
+    calResult = null;
+    clearCurInputs();
+    persistCal();
+    renderCalRun();
+    showCal('calRun');
+  }
+
+  // Continue an unfinished calibration run stored on the phone.
+  function resumeCal() {
+    let saved = null;
+    try { saved = JSON.parse(lsGet(calRunKey()) || 'null'); } catch (_) {}
+    if (!saved || !Array.isArray(saved.saved)) { showCal('calSetup'); return; }
+    cal = saved;
+    ['calReal', 'calSys', 'calLen'].forEach(id => { $(id).value = ''; });
+    if (cal.w) { setB('calReal', cal.w.real); setB('calSys', cal.w.sys); setB('calLen', cal.w.len); }
+    renderCalRun();
+    showCal('calRun');
+  }
+
+  $('btnCalStart').addEventListener('click', () => {
+    if (!rollP1Ok()) { toast('Save roller P1 diameter first'); return; }
+    const l = getB('calL'), w = getB('calW');
+    $('calL').classList.toggle('invalid', !(l > 0));
+    $('calW').classList.toggle('invalid', !(w > 0));
+    if (!(l > 0) || !(w > 0)) { toast('Enter the pallet length and width'); return; }
+    if (boxCenter == null) { toast('Save the distance to centre first'); return; }
+    beginCal();
+  });
+  $('btnCalCancel').addEventListener('click', () => { cal = null; persistCal(); showCal('calSetup'); });
+
+  // Restart: same pallet size, all saved pallets are cleared.
+  // Two taps instead of confirm(), which isn't reliable in every iOS browser.
+  let restartArmed = false;
+  let restartTimer = 0;
+  function resetRestartBtn() {
+    restartArmed = false;
+    clearTimeout(restartTimer);
+    $('btnCalRestart').textContent = '↺ Restart calibration';
+  }
+  $('btnCalRestart').addEventListener('click', () => {
+    if (!restartArmed) {
+      restartArmed = true;
+      $('btnCalRestart').textContent = 'Tap again to clear the saved pallets';
+      restartTimer = setTimeout(resetRestartBtn, 3000);
+      return;
+    }
+    const trueM = cal ? cal.trueM : calResult ? calResult.trueM : null;
+    beginCal();
+    if (trueM && !(cal.trueM > 0)) cal.trueM = trueM;
+    persistCal();
+    toast('Calibration restarted');
+  });
+
+  $('btnCalNow').addEventListener('click', () => { if (cal && cal.saved.length) finishCal(); });
+  $('btnCalDiscard').addEventListener('click', () => { calResult = null; showCal('calSetup'); });
+
+  $('btnCalApply').addEventListener('click', async () => {
+    const undo = { center: boxCenter, filmCm: getB('filmCm'), at: new Date().toISOString() };
+    $('btnCalApply').disabled = true;
+    try {
+      if (calResult.center != null) await setCenter(calResult.center);
+      setB('filmCm', calResult.filmCm);
+      saveLocal();
+      lsSet(calKey(), JSON.stringify(undo));
+      toast('Calibration saved');
+      calResult = null;
+      updateDone();
+      showCal('calSetup');
+    } catch (e) {
+      toast('Could not save: ' + (e.message || e));
+    } finally {
+      $('btnCalApply').disabled = false;
+    }
+  });
+
+  $('btnCalUndo').addEventListener('click', async () => {
+    const u = calUndoInfo();
+    if (!u) return;
+    try {
+      if (u.center != null) await setCenter(u.center);
+      setB('filmCm', u.filmCm);
+      saveLocal();
+      lsDel(calKey());
+      toast('Calibration undone');
+      showCal('calSetup');
+    } catch (e) {
+      toast('Could not save: ' + (e.message || e));
+    }
+  });
+
+  // ---------- BLE ----------
+  async function connectBle(id) {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [id ? { name: 'PT-' + id } : { namePrefix: 'PT-' }],
+      optionalServices: [SVC]
+    });
+    device.addEventListener('gattserverdisconnected', () => {
+      if (link) { toast('Lost the connection to the box'); showConnect(); }
+    });
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    const [cfg, st, cmd, wifi] = await Promise.all([
+      svc.getCharacteristic(CH_CONFIG),
+      svc.getCharacteristic(CH_STATUS),
+      svc.getCharacteristic(CH_CMD),
+      svc.getCharacteristic(CH_WIFI)
+    ]);
+    const parse = dv => JSON.parse(dec.decode(dv));
+    const write = (ch, text) => ch.writeValueWithResponse ? ch.writeValueWithResponse(enc.encode(text)) : ch.writeValue(enc.encode(text));
+
+    st.addEventListener('characteristicvaluechanged', e => {
+      try { onStatus(parse(e.target.value)); } catch (_) {}
+    });
+    await st.startNotifications();
+    onStatus(parse(await st.readValue()));
+
+    return {
+      demo: false,
+      readConfig: async () => parse(await cfg.readValue()),
+      writeConfig: c => write(cfg, JSON.stringify(c)),
+      command: c => write(cmd, c),
+      readWifi: async () => parse(await wifi.readValue()),
+      disconnect: () => device.gatt.disconnect()
+    };
+  }
+
+  // ---------- Demo ----------
+  function connectDemo(id) {
+    // Demo: the real D is 1304 mm, but 1315 mm has been entered. The load is 81.5 x 84.5 cm (3.32 m).
+    const TRUE_D = 1304, TRUE_C = 3.32;
+    let cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', send_delay_s: 30, center_mm: 1315 };
+    const s = { id: id || '0042', fw: 'demo', seq: 0, last: '', net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71, sensor_batt: 87, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
+    let tick = 0;
+    const nets = [
+      { ssid: 'Warehouse-WiFi', rssi: -58, secure: true },
+      { ssid: 'Production', rssi: -66, secure: true },
+      { ssid: 'Guest', rssi: -74, secure: false },
+      { ssid: 'HP-Printer-3F', rssi: -83, secure: true }
+    ];
+    const finish = (last, delay) => setTimeout(() => { s.last = last; s.seq++; onStatus({ ...s }); }, delay);
+    const timer = setInterval(() => {
+      s.p1 += Math.random() < .6 ? 1 : 0;
+      s.p2 += Math.random() < .6 ? 1 : 0;
+      s.laser_mm = 820 + Math.round(Math.random() * 20);
+      // A finished pallet every 5 seconds, with the laser's tolerance (±2 %).
+      if (++tick % 5 === 0) {
+        s.pallet_n++;
+        s.pallet_c_m = Math.round((TRUE_C + 8 * (cfg.center_mm - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
+      }
+      s.wifi_rssi = cfg.wifi_ssid ? -60 - Math.round(Math.random() * 6) : null;
+      onStatus({ ...s });
+    }, 1000);
+    onStatus({ ...s });
+    return {
+      demo: true,
+      readConfig: async () => ({ ...cfg }),
+      writeConfig: async c => { await new Promise(r => setTimeout(r, 400)); cfg = { ...cfg, ...c, wifi_pass: '' }; },
+      command: async c => {
+        if (c === 'reset_counts') { s.p1 = 0; s.p2 = 0; finish('reset_ok', 100); }
+        else if (c === 'test_packet') finish('test_ok', 1500);
+        else if (c === 'wifi_scan') finish('wifi_ok', 2000);
+      },
+      readWifi: async () => nets.map(n => ({ ...n })),
+      disconnect: () => clearInterval(timer)
+    };
+  }
+
+  // ---------- QR scanner ----------
+  let scanStream = null;
+  let scanRaf = 0;
+
+  function loadJsQR() {
+    if (window.jsQR) return Promise.resolve(window.jsQR);
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = JSQR_URL;
+      sc.onload = () => window.jsQR ? resolve(window.jsQR) : reject(new Error('QR reader missing'));
+      sc.onerror = () => reject(new Error('Could not load the QR reader. Check the internet connection.'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  function decodeFrom(source, w, h) {
+    const c = $('scanCanvas');
+    const scale = Math.min(1, 800 / Math.max(w, h));
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    return code ? code.data : null;
+  }
+
+  function scanResult(text) {
+    stopScan();
+    const id = parseId(text);
+    if (id) { $('connId').value = id; toast('Box ID scanned: PT-' + id); }
+    else toast('This QR code is not a Pallettracker box');
+  }
+
+  function stopScan() {
+    cancelAnimationFrame(scanRaf);
+    if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+    scanStream = null;
+    $('scanVideo').srcObject = null;
+    $('scanner').classList.add('hidden');
+  }
+
+  async function startScan() {
+    try { await loadJsQR(); }
+    catch (e) { toast(e.message); return; }
+
+    // Live camera if the browser allows it, otherwise take a photo.
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('scanFile').click(); return; }
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (_) {
+      $('scanFile').click();
+      return;
+    }
+    const v = $('scanVideo');
+    v.srcObject = scanStream;
+    $('scanner').classList.remove('hidden');
+    await v.play().catch(() => {});
+    const tick = () => {
+      if (!scanStream) return;
+      if (v.readyState >= 2 && v.videoWidth) {
+        const text = decodeFrom(v, v.videoWidth, v.videoHeight);
+        if (text) { scanResult(text); return; }
+      }
+      scanRaf = requestAnimationFrame(tick);
+    };
+    scanRaf = requestAnimationFrame(tick);
+  }
+
+  $('btnScan').addEventListener('click', startScan);
+  $('btnScanClose').addEventListener('click', stopScan);
+  $('scanFile').addEventListener('change', () => {
+    const f = $('scanFile').files[0];
+    $('scanFile').value = '';
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const text = decodeFrom(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(img.src);
+      if (text) scanResult(text); else toast('No QR code found in the photo');
+    };
+    img.src = URL.createObjectURL(f);
+  });
+
+  // ---------- WiFi search (the box searches, not the phone) ----------
+  function renderWifi(list) {
+    const cur = $('wifiSsid').value;
+    $('wifiList').innerHTML = list.map((n, i) =>
+      `<button type="button" data-i="${i}" class="${n.ssid === cur ? 'on' : ''}">` +
+      `<span class="ssid">${n.secure ? '🔒 ' : ''}${esc(n.ssid)}</span>` +
+      `<span class="meta sig ${rssiClass(n.rssi)}">${n.rssi} dBm</span></button>`
+    ).join('');
+    $('wifiList').onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const n = list[Number(b.dataset.i)];
+      $('wifiSsid').value = n.ssid;
+      $('wifiList').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      updateDone();
+      if (n.secure) $('wifiPass').focus();
+    };
+  }
+
+  $('btnWifiScan').addEventListener('click', async () => {
+    $('btnWifiScan').disabled = true;
+    $('wifiMsg').className = 'msg';
+    $('wifiMsg').textContent = 'The box is searching for networks…';
+    try {
+      const last = await runCommand('wifi_scan', 15000);
+      if (last !== 'wifi_ok') throw new Error('The search failed');
+      const list = (await link.readWifi())
+        .filter(n => n && n.ssid)
+        .sort((a, b) => b.rssi - a.rssi);
+      renderWifi(list);
+      $('wifiMsg').textContent = list.length ? '' : 'The box found no networks.';
+    } catch (e) {
+      $('wifiMsg').className = 'msg bad';
+      $('wifiMsg').textContent = e.message || String(e);
+    } finally {
+      $('btnWifiScan').disabled = false;
+    }
+  });
+
+  // ---------- Screens ----------
+  async function startSession(l, wantedId) {
+    link = l;
+    const cfg = await link.readConfig();
+    if (wantedId && boxId && wantedId !== boxId) toast('Note: connected to PT-' + boxId + ', not PT-' + wantedId);
+    setSeg('netSeg', cfg.net || 'wifi');
+    $('wifiSsid').value = cfg.wifi_ssid || '';
+    $('wifiPass').value = '';
+    $('wifiList').innerHTML = '';
+    $('wifiMsg').textContent = '';
+    $('apn').value = cfg.apn || '';
+    $('sendDelay').value = cfg.send_delay_s ?? '';
+    setB('center', cfg.center_mm ?? null);
+    boxCenter = cfg.center_mm ?? null;
+    cal = null;
+    calResult = null;
+    loadLocal();
+    resumeCal();
+    updateDone();
+
+    $('connPill').textContent = link.demo ? 'Demo' : 'Connected';
+    $('connPill').className = 'pill ' + (link.demo ? 'demo' : 'ok');
+    $('screenConnect').classList.add('hidden');
+    $('screenSetup').classList.remove('hidden');
+    $('saveBar').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
+  function showConnect() {
+    link = null;
+    seq = -1;
+    waiters.length = 0;
+    lastPalletN = null;
+    lastStatus = null;
+    cal = null;
+    $('connPill').textContent = 'Offline';
+    $('connPill').className = 'pill';
+    $('hdrSub').textContent = 'Not connected';
+    $('screenSetup').classList.add('hidden');
+    $('saveBar').classList.add('hidden');
+    $('screenConnect').classList.remove('hidden');
+    $('btnConnect').disabled = !navigator.bluetooth;
+    $('testMsg').textContent = '';
+    $('btnTest').disabled = false;
+    $('btnWifiScan').disabled = false;
+  }
+
+  // ---------- Buttons ----------
+  $('calNText').textContent = CAL_N;
+  applyUnitLabels();
+  if (!navigator.bluetooth) {
+    $('noBle').classList.remove('hidden');
+    $('btnConnect').disabled = true;
+  }
+
+  function wantedId() {
+    const raw = $('connId').value.trim();
+    if (!raw) return '';
+    const id = parseId(raw);
+    if (!id) { $('connId').classList.add('invalid'); toast('Invalid box ID'); return null; }
+    $('connId').classList.remove('invalid');
+    $('connId').value = id;
+    return id;
+  }
+
+  $('btnConnect').addEventListener('click', async () => {
+    const id = wantedId();
+    if (id === null) return;
+    $('btnConnect').disabled = true;
+    try {
+      await startSession(await connectBle(id), id);
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') { if (id) toast('Could not find PT-' + id + '. Move closer to the box.'); }
+      else toast('Could not connect: ' + (e.message || e));
+      $('btnConnect').disabled = false;
+    }
+  });
+
+  $('btnDemo').addEventListener('click', () => {
+    const id = wantedId();
+    if (id === null) return;
+    startSession(connectDemo(id), id);
+  });
+
+  $('btnDisconnect').addEventListener('click', () => {
+    const l = link;
+    link = null;
+    try { l && l.disconnect(); } catch (_) {}
+    showConnect();
+  });
+
+  $('btnTest').addEventListener('click', async () => {
+    $('btnTest').disabled = true;
+    $('testMsg').className = 'msg';
+    $('testMsg').textContent = 'Sending test packet…';
+    try {
+      const last = await runCommand('test_packet', 30000);
+      const ok = last === 'test_ok';
+      $('testMsg').className = 'msg ' + (ok ? 'ok' : 'bad');
+      $('testMsg').textContent = ok ? 'The test packet reached the cloud.' : 'The test packet could not be sent. Check the network and signal.';
+    } catch (e) {
+      $('testMsg').className = 'msg bad';
+      $('testMsg').textContent = e.message || String(e);
+    } finally {
+      $('btnTest').disabled = false;
+    }
+  });
+
+  $('btnReset').addEventListener('click', async () => {
+    try { await runCommand('reset_counts', 5000); toast('Counters reset'); }
+    catch (e) { toast('Error: ' + (e.message || e)); }
+  });
+
+  $('btnSave').addEventListener('click', async () => {
+    if (!validate()) {
+      toast('Check the fields marked in red');
+      const bad = document.querySelector('#screenSetup input.invalid');
+      if (bad) { bad.closest('details.card').open = true; bad.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    $('btnSave').disabled = true;
+    $('btnSave').textContent = 'Saving…';
+    try {
+      const sd = num($('sendDelay').value);
+      const center = Math.round(getB('center'));
+      await link.writeConfig({
+        net: segValue('netSeg') || 'wifi',
+        wifi_ssid: $('wifiSsid').value.trim(),
+        wifi_pass: $('wifiPass').value,
+        apn: $('apn').value.trim(),
+        send_delay_s: sd == null ? null : Math.round(sd),
+        center_mm: center
+      });
+      $('wifiPass').value = '';
+      boxCenter = center;
+      saveLocal();
+      toast('Saved on the box. Cloud fields saved on the phone.');
+    } catch (e) {
+      toast('Could not save: ' + (e.message || e));
+    } finally {
+      $('btnSave').disabled = false;
+      $('btnSave').textContent = 'Save';
+    }
+  });
+})();
+</script>
+</body>
+</html>

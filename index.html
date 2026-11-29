@@ -119,6 +119,8 @@
   }
   .seg button.on { background: var(--brand); color: var(--on-brand); font-weight: 600; }
   .seg.optlist { flex-direction: column; }
+  .gearrow { display: flex; align-items: center; gap: 6px; }
+  .gearrow input { flex: 1; min-width: 0; }
   .seg.optlist button { text-align: left; padding: 10px 12px; }
   .seg.optlist .t { display: block; font-weight: 600; }
   .seg.optlist .d { display: block; font-size: 13px; opacity: .8; font-weight: 400; }
@@ -407,8 +409,12 @@
             <input type="number" id="rollP1" data-unit="mm" inputmode="decimal" step="any">
           </div>
           <div>
-            <label for="gearP1">Gear ratio P1 <span class="badge">cloud</span></label>
-            <input type="number" id="gearP1" inputmode="decimal" step="any" placeholder="e.g. 1">
+            <label>Gear ratio P1 (teeth) <span class="badge">cloud</span></label>
+            <div class="gearrow">
+              <input type="number" id="gearP1a" inputmode="numeric" step="1" min="1" placeholder="e.g. 18" aria-label="Teeth on roller P1's gear">
+              <span>:</span>
+              <input type="number" id="gearP1b" inputmode="numeric" step="1" min="1" placeholder="e.g. 36" aria-label="Teeth on the gear it runs against">
+            </div>
           </div>
         </div>
         <div class="row">
@@ -417,11 +423,15 @@
             <input type="number" id="rollP2" data-unit="mm" inputmode="decimal" step="any">
           </div>
           <div>
-            <label for="gearP2">Gear ratio P2 <span class="badge">cloud</span></label>
-            <input type="number" id="gearP2" inputmode="decimal" step="any" placeholder="e.g. 1">
+            <label>Gear ratio P2 (teeth) <span class="badge">cloud</span></label>
+            <div class="gearrow">
+              <input type="number" id="gearP2a" inputmode="numeric" step="1" min="1" placeholder="e.g. 18" aria-label="Teeth on roller P2's gear">
+              <span>:</span>
+              <input type="number" id="gearP2b" inputmode="numeric" step="1" min="1" placeholder="e.g. 36" aria-label="Teeth on the gear it runs against">
+            </div>
           </div>
         </div>
-        <div class="hint">Gear ratio as in the cloud's Setup for the wrapper.</div>
+        <div class="hint">Gear ratio: number of teeth on the roller's gear : number of teeth on the gear it runs against.</div>
         <label for="filmCm">Manual film length per pallet (<span class="u" data-u="cmL"></span>) <span class="badge">cloud</span></label>
         <input type="number" id="filmCm" data-unit="cmL" inputmode="decimal" step="any" placeholder="Found by the calibration">
         <div class="hint">Film the operator pulls over and ties to the pallet. The cloud adds it as a fixed length per pallet.</div>
@@ -701,7 +711,7 @@
 
   // ---------- Local storage of cloud fields (until a cloud API exists) ----------
   // Unit fields are stored in metric.
-  const CLOUD_FIELDS = ['customer', 'site', 'machine', 'installer', 'date', 'rollP1', 'gearP1', 'rollP2', 'gearP2', 'filmCm', 'notes'];
+  const CLOUD_FIELDS = ['customer', 'site', 'machine', 'installer', 'date', 'rollP1', 'gearP1a', 'gearP1b', 'rollP2', 'gearP2a', 'gearP2b', 'filmCm', 'notes'];
   function storeKey() { return 'pt-montage-' + boxId; }
   function loadLocal() {
     let d = null;
@@ -729,7 +739,7 @@
   }
 
   // ---------- Validation (ranges in metric) ----------
-  const RANGES = { sendDelay: [1, 120], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], gearP1: [0.05, 50], gearP2: [0.05, 50], filmCm: [-2000, 10000] };
+  const RANGES = { sendDelay: [1, 120], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], gearP1a: [1, 999], gearP1b: [1, 999], gearP2a: [1, 999], gearP2b: [1, 999], filmCm: [-2000, 10000] };
   function validate() {
     let ok = true;
     for (const [id, [lo, hi]] of Object.entries(RANGES)) {
@@ -751,7 +761,7 @@
     $('c1').classList.toggle('done', filled(['customer', 'site', 'machine', 'installer']));
     $('c2').classList.toggle('done', segValue('netSeg') === 'lte' || (segValue('netSeg') === 'wifi' && filled(['wifiSsid'])));
     $('c3').classList.toggle('done', filled(['sendDelay']));
-    $('c4').classList.toggle('done', filled(['center', 'rollP1', 'gearP1']) && !!segValue('typeSeg'));
+    $('c4').classList.toggle('done', filled(['center', 'rollP1', 'gearP1a', 'gearP1b']) && !!segValue('typeSeg'));
     $('c5').classList.toggle('done', ['p1', 'p2', 'aim', 'ref', 'wrap'].every(chk));
     $('c6').classList.toggle('done', $('inService').checked);
   }
@@ -1670,7 +1680,7 @@
       const last = await runCommand((wrapper ? 'reset_wrapper' : 'reset_factory') + ' confirm', 10000);
       if (last !== 'reset_wrapper_ok' && last !== 'reset_factory_ok') { toast('The box answered: ' + last); return; }
       // The machine's cloud fields on the phone belong to the old wrapper.
-      const machineFields = ['rollP1', 'gearP1', 'rollP2', 'gearP2', 'filmCm'];
+      const machineFields = ['rollP1', 'gearP1a', 'gearP1b', 'rollP2', 'gearP2a', 'gearP2b', 'filmCm'];
       const fields = wrapper ? machineFields : machineFields.concat(['customer', 'site', 'machine', 'notes']);
       fields.forEach(f => { $(f).value = ''; });
       setSeg('typeSeg', '');

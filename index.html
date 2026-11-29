@@ -390,9 +390,9 @@
           </div>
         </div>
 
-        <label for="center">Distance from laser to centre (<span class="u" data-u="mm"></span>)</label>
+        <label for="center">Distance from the front of the box to the centre (<span class="u" data-u="mm"></span>)</label>
         <input type="number" id="center" data-unit="mm" inputmode="decimal" step="any">
-        <div class="hint">Measure from the laser lens to the centre of rotation. Stored on the box, which uses it to calculate the pallet circumference. Fine-tuned by the calibration below.</div>
+        <div class="hint">Measure from the front of the box to the centre of rotation. The laser lens sits 15 mm inside the box, so the app adds 15 mm before it is stored on the box. Fine-tuned by the calibration below.</div>
         <label>Machine type <span class="badge">cloud</span></label>
         <div class="seg" id="typeSeg">
           <button type="button" data-v="semi">Semi</button>
@@ -832,7 +832,14 @@
   let cal = null;          // { trueM, saved: [{ c, real, sys, len }], cur: { c } | null, w, centerAtStart, filmAtStart }
   let calResult = null;    // { center, filmCm, ...numbers for the summary }
   let lastPalletN = null;
-  let boxCenter = null;    // laser_d_mm as stored on the box
+  let boxCenter = null;    // laser_d_mm as stored on the box (from the laser lens)
+
+  // The installer measures from the front of the box. The lens sits 15 mm inside the
+  // box, so the box's D (laser_d_mm, from the lens) = front distance + 15 mm
+  // (decision 2026-11-29). The box adds TF-Luna's own 15 mm on top of that itself.
+  const LENS_BEHIND_FRONT_MM = 15;
+  function frontFromLens(mm) { return mm == null ? null : mm - LENS_BEHIND_FRONT_MM; }
+  function lensFromFront(mm) { return mm == null ? null : mm + LENS_BEHIND_FRONT_MM; }
   let savedRollP1 = null;  // roller P1 diameter as saved (mm)
 
   function calKey() { return 'pt-cal-' + boxId; }
@@ -850,7 +857,7 @@
 
   function renderUndoLabel() {
     const u = calUndoInfo();
-    if (u) $('btnCalUndo').textContent = 'Undo calibration (back to ' + fmtQ(u.center, 'mm') +
+    if (u) $('btnCalUndo').textContent = 'Undo calibration (back to ' + fmtQ(frontFromLens(u.center), 'mm') +
       ', ' + (u.filmCm == null ? 'no' : fmtQ(u.filmCm, 'cmL')) + ' film)';
   }
 
@@ -940,7 +947,7 @@
     const lines = ['<b>Circumference</b>'];
     if (r.center != null) {
       lines.push(`Box (median of ${r.nC}): ${fmtQ(r.medC, 'm')} · Tape: ${fmtQ(r.trueM, 'm')}`,
-        `Distance to centre: <b>${fmtQ(r.centerFrom, 'mm')} → ${fmtQ(r.center, 'mm')}</b> (${fmtQ(r.center - r.centerFrom, 'mm', true)})`);
+        `Front of box to centre: <b>${fmtQ(frontFromLens(r.centerFrom), 'mm')} → ${fmtQ(frontFromLens(r.center), 'mm')}</b> (${fmtQ(r.center - r.centerFrom, 'mm', true)})`);
     } else {
       lines.push('No circumference measured – distance to centre is not changed.');
     }
@@ -978,7 +985,7 @@
   async function setCenter(mm) {
     await link.writeConfig({ laser_d_mm: mm });
     boxCenter = mm;
-    setB('center', mm);
+    setB('center', frontFromLens(mm));
   }
 
   function newCal() {
@@ -1489,7 +1496,7 @@
       $('wifiPass').value = '';
       $('apn').value = cfg.apn || '';
       $('sendDelay').value = cfg.pallet_end_s ?? '';
-      setB('center', cfg.laser_d_mm ?? null);
+      setB('center', frontFromLens(cfg.laser_d_mm ?? null));
       setSeg('modelSeg', cfg.model ? String(cfg.model) : '');
     }
     boxCenter = cfg.laser_d_mm ?? null;
@@ -1815,7 +1822,7 @@
       wifi_ssid: $('wifiSsid').value.trim(),
       apn: $('apn').value.trim(),
       pallet_end_s: sd == null ? null : Math.round(sd),
-      laser_d_mm: Math.round(getB('center')),
+      laser_d_mm: lensFromFront(Math.round(getB('center'))),
       model: model ? Number(model) : null
     };
     const diff = {};

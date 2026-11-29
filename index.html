@@ -453,9 +453,9 @@
           <div class="caltitle">Calibrate circumference and film weight</div>
           <div class="hint">Run <b id="calNText">5</b> pallets of one pallet type in normal production. The app corrects the distance to centre and finds the manual film length the box doesn't register.</div>
           <div class="note">✂️ Cut the film <b>halfway between the pallet and the carriage</b> every time. Otherwise the calibration will be wrong.</div>
-          <div class="note lock" id="calLock">Fill in and save <b>roller P1 diameter</b> in section 4 before calibrating.</div>
+          <div class="note lock" id="calLock"><b>Start calibration is locked:</b> fill in <b>Roller P1 Ø</b> in section 4 and tap <b>Save</b> first. The film length is worked out from roller P1.</div>
           <div id="calSetup">
-            <div class="hint" style="margin-top:10px">For each pallet you enter three numbers: the film weighed on a scale (g), and the system's weight (g) and length (m) for that pallet from the cloud. The app works out how many metres of film to add per pallet.</div>
+            <div class="callist" style="margin-top:10px"><b>1.</b> Enter the pallet's length and width, and tap Start calibration.</div>
             <div class="row">
               <div>
                 <label for="calL">Length (<span class="u" data-u="cm"></span>)</label>
@@ -467,6 +467,18 @@
               </div>
             </div>
             <button class="btn" id="btnCalStart">Start calibration</button>
+            <div class="callist" style="margin-top:12px"><b>2.</b> Run a pallet. When the box has it, fill in the film weight for that pallet:</div>
+            <div class="calrow">
+              <div class="calhead">Each pallet <span>· filled in after Start calibration</span></div>
+              <div class="row3">
+                <div><label>Weighed (<span class="u" data-u="g"></span>)</label><input type="number" disabled placeholder="scale"></div>
+                <div><label>System (<span class="u" data-u="g"></span>)</label><input type="number" disabled placeholder="cloud"></div>
+                <div><label>System (<span class="u" data-u="m"></span>)</label><input type="number" disabled placeholder="cloud"></div>
+              </div>
+            </div>
+            <div class="callist">
+              <b>3.</b> Save the pallet, and repeat for 5 pallets. Then tap Calculate. The app works out how many metres of film to add per pallet.
+            </div>
           </div>
           <div id="calRun" class="hidden">
             <div class="calprog" id="calProg"></div>

@@ -354,10 +354,12 @@
       <div class="body">
         <label>Box model</label>
         <div class="seg optlist" id="modelSeg">
-          <button type="button" data-v="1"><span class="t">Model 1</span><span class="d">Roller 1 (P1) only. No laser.</span></button>
-          <button type="button" data-v="4"><span class="t">Model 4</span><span class="d">Roller 1 (P1) + laser. No roller 2.</span></button>
-          <button type="button" data-v="2"><span class="t">Model 2</span><span class="d">Roller 1 (P1) + roller 2 (P2) + laser.</span></button>
-          <button type="button" data-v="3"><span class="t">Model 3</span><span class="d">Roller 1 (P1) + roller 2 (P2) + P3 (reflex sensor, one pulse per turn).</span></button>
+          <!-- The app's names are 1-4 in this order. data-v is the model number in the
+               box, the MQTT contract and the cloud, which is unchanged (decision 2026-11-29). -->
+          <button type="button" data-v="1"><span class="t">Model 1</span><span class="d">Roller 1 (P1) only.</span></button>
+          <button type="button" data-v="4"><span class="t">Model 2</span><span class="d">Roller 1 (P1) + laser.</span></button>
+          <button type="button" data-v="2"><span class="t">Model 3</span><span class="d">Roller 1 (P1) + roller 2 (P2) + laser.</span></button>
+          <button type="button" data-v="3"><span class="t">Model 4</span><span class="d">Roller 1 (P1) + roller 2 (P2) + P3.</span></button>
         </div>
 
         <div class="sensorbox">

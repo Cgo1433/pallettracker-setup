@@ -1,4 +1,4 @@
-# Pallettracker Setup
+# Pallet Tracking
 
 Installer web app for Pallettracker boxes. Open it in **Bluefy** on iPhone (or Chrome on Android/PC), which supports Web Bluetooth:
 

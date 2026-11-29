@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f172a">
-<title>Pallettracker Setup</title>
+<title>Pallet Tracking</title>
+<meta name="apple-mobile-web-app-title" content="Pallet Tracking">
+<meta name="application-name" content="Pallet Tracking">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
   :root {
     --bg: #f2f4f7;
@@ -218,7 +223,7 @@
 
 <header>
   <div>
-    <h1>Pallettracker Setup</h1>
+    <h1>Pallet Tracking</h1>
     <div class="sub" id="hdrSub">Not connected</div>
   </div>
   <div class="right">
@@ -1270,12 +1275,12 @@
       scanTarget = 'box';
       const mac = parseSensorMac(text);
       if (mac) { $('sensorCode').value = mac; toast('Sensor scanned: ' + mac); }
-      else toast('This QR code is not a Pallettracker sensor');
+      else toast('This QR code is not a Pallet Tracking sensor');
       return;
     }
     const id = parseId(text);
     if (id) { $('connId').value = id; toast('Box ID scanned: PT-' + id); }
-    else toast('This QR code is not a Pallettracker box');
+    else toast('This QR code is not a Pallet Tracking box');
   }
 
   function stopScan() {

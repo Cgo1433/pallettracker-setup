@@ -159,6 +159,19 @@
   .wifilist .ssid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wifilist .meta { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .calbox { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .calbox.step-cal { margin-top: 0; padding-top: 0; border-top: 0; }
+  .steps { margin-top: 16px; }
+  .step { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .step .shead { display: flex; align-items: center; gap: 10px; }
+  .step .sicon { width: 24px; height: 24px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    border: 2px solid var(--line); font-size: 14px; font-weight: 700; }
+  .step.done { border-color: var(--ok); }
+  .step.done .sicon { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .step.done .sicon::after { content: "✓"; }
+  .step.skip .sicon::after { content: "–"; }
+  .step.skip { opacity: .7; }
+  .step.locked .sbody { opacity: .45; pointer-events: none; }
+  .step .sbody { margin-top: 6px; }
   .caltitle { font-weight: 600; margin-bottom: 4px; }
   .calprog { font-size: 15px; font-weight: 600; margin-top: 12px; }
   .callist { font-size: 14px; margin-top: 8px; line-height: 1.7; font-variant-numeric: tabular-nums; }
@@ -439,7 +452,7 @@
     </details>
 
     <details class="card" id="c5">
-      <summary><span class="num">5</span>Calibration and checks<span class="chev">›</span></summary>
+      <summary><span class="num">5</span>Tests and calibration<span class="chev">›</span></summary>
       <div class="body">
         <div class="stats">
           <div class="stat"><div class="k">P1 pulses</div><div class="v" id="sP1">–</div></div>
@@ -449,13 +462,43 @@
         </div>
         <button class="btn secondary" id="btnReset">Reset counters</button>
 
-        <div class="calbox">
-          <div class="caltitle">Calibrate circumference and film weight</div>
+        <div class="steps">
+          <div class="step" id="stepP1">
+            <div class="shead"><span class="sicon"></span><b>Step 1 · Roller 1 (P1)</b></div>
+            <div class="sbody">
+              <div class="hint">Tap Start test, then turn roller 1 by hand a few turns. The box sees the pulses a few seconds after the roller stops.</div>
+              <div class="msg" id="msgP1"></div>
+              <button class="btn" id="btnTestP1">Start test</button>
+            </div>
+          </div>
+          <div class="step" id="stepP2">
+            <div class="shead"><span class="sicon"></span><b>Step 2 · Roller 2 (P2)</b></div>
+            <div class="sbody">
+              <div class="hint">Tap Start test, then turn roller 2 by hand a few turns. Roller 1 must turn as well (the rollers are geared together), otherwise the sensor sends nothing. Skip this step if the machine has no roller 2.</div>
+              <div class="msg" id="msgP2"></div>
+              <div class="row">
+                <div><button class="btn secondary" id="btnSkipP2">Skip</button></div>
+                <div><button class="btn" id="btnTestP2">Start test</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="step" id="stepAim">
+            <div class="shead"><span class="sicon"></span><b>Step 3 · Laser</b></div>
+            <div class="sbody">
+              <div class="hint">Put a load on the machine. The laser must hit the load, not the mast or the arm.</div>
+              <div class="stats"><div class="stat"><div class="k">Laser now</div><div class="v" id="aimLaser">–</div></div></div>
+              <button class="btn" id="btnAimOk">The laser hits the load</button>
+            </div>
+          </div>
+          <div class="step" id="stepCal">
+            <div class="shead"><span class="sicon"></span><b>Step 4 · Calibrate circumference and film weight</b></div>
+            <div class="sbody">
+        <div class="calbox step-cal">
           <div class="hint">Run <b id="calNText">5</b> pallets of one pallet type in normal production. The app corrects the distance to centre and finds the manual film length the box doesn't register.</div>
           <div class="note">✂️ Cut the film <b>halfway between the pallet and the carriage</b> every time. Otherwise the calibration will be wrong.</div>
           <div class="note lock" id="calLock"><b>Start calibration is locked:</b> fill in <b>Roller P1 Ø</b> in section 4 and tap <b>Save</b> first. The film length is worked out from roller P1.</div>
           <div id="calSetup">
-            <div class="callist" style="margin-top:10px"><b>1.</b> Enter the pallet's length and width, and tap Start calibration.</div>
+            <div class="callist" style="margin-top:10px">Enter the length and width of the pallet type, and tap Start calibration.</div>
             <div class="row">
               <div>
                 <label for="calL">Length (<span class="u" data-u="cm"></span>)</label>
@@ -467,7 +510,7 @@
               </div>
             </div>
             <button class="btn" id="btnCalStart">Start calibration</button>
-            <div class="callist" style="margin-top:12px"><b>2.</b> Run a pallet. When the box has it, fill in the film weight for that pallet:</div>
+            <div class="callist" style="margin-top:12px">Then run the pallets one at a time. For each pallet you fill in:</div>
             <div class="calrow">
               <div class="calhead">Each pallet <span>· filled in after Start calibration</span></div>
               <div class="row3">
@@ -477,7 +520,7 @@
               </div>
             </div>
             <div class="callist">
-              <b>3.</b> Save the pallet, and repeat for 5 pallets. Then tap Calculate. The app works out how many metres of film to add per pallet.
+              Save each pallet. After 5 pallets, tap Calculate. The app corrects the distance to centre and works out how many metres of film to add per pallet.
             </div>
           </div>
           <div id="calRun" class="hidden">
@@ -513,12 +556,15 @@
           <button class="btn secondary hidden" id="btnCalRestart">↺ Restart calibration</button>
           <button class="link hidden" id="btnCalUndo"></button>
         </div>
-        <div style="margin-top:12px">
-          <label class="check"><input type="checkbox" data-chk="p1"><span>P1 counts when the roller is turned by hand</span></label>
-          <label class="check"><input type="checkbox" data-chk="p2"><span>P2 counts when the roller is turned by hand</span></label>
-          <label class="check"><input type="checkbox" data-chk="aim"><span>The laser hits the load, not the mast or the arm</span></label>
-          <label class="check"><input type="checkbox" data-chk="ref"><span>Circumference and film calibration done</span></label>
-          <label class="check"><input type="checkbox" data-chk="wrap"><span>Test wrap done, and the packet is visible in the cloud</span></label>
+            </div>
+          </div>
+          <div class="step" id="stepWrap">
+            <div class="shead"><span class="sicon"></span><b>Step 5 · Test wrap in the cloud</b></div>
+            <div class="sbody">
+              <div class="hint">Find the calibration pallets in the cloud and check that they are there with wraps and circumference.</div>
+              <button class="btn" id="btnWrapOk">The test wrap is in the cloud</button>
+            </div>
+          </div>
         </div>
       </div>
     </details>
@@ -733,16 +779,20 @@
       if ($(f).dataset.unit) setB(f, v === '' ? null : v); else $(f).value = v;
     });
     setSeg('typeSeg', d ? d.machineType : '');
-    document.querySelectorAll('[data-chk]').forEach(c => { c.checked = !!(d && d.checks && d.checks[c.dataset.chk]); });
+    steps = {};
+    if (d && d.checks) for (const [k, v] of Object.entries(d.checks)) {
+      if (v === true || v === 'done') steps[k === 'ref' ? 'cal' : k] = 'done';
+      else if (v === 'skip') steps[k] = 'skip';
+    }
+    renderSteps();
     $('inService').checked = !!(d && d.inService);
     if (!$('date').value) $('date').value = new Date().toISOString().slice(0, 10);
     if (!$('installer').value) $('installer').value = lsGet('pt-installer') || '';
     savedRollP1 = getB('rollP1');
   }
   function saveLocal() {
-    const d = { boxId, machineType: segValue('typeSeg'), checks: {}, inService: $('inService').checked, savedAt: new Date().toISOString(), cloudPending: true };
+    const d = { boxId, machineType: segValue('typeSeg'), checks: { ...steps }, inService: $('inService').checked, savedAt: new Date().toISOString(), cloudPending: true };
     CLOUD_FIELDS.forEach(f => { d[f] = $(f).dataset.unit ? getB(f) : $(f).value; });
-    document.querySelectorAll('[data-chk]').forEach(c => { d.checks[c.dataset.chk] = c.checked; });
     lsSet(storeKey(), JSON.stringify(d));
     lsSet('pt-installer', $('installer').value);
     savedRollP1 = getB('rollP1');
@@ -769,12 +819,11 @@
 
   function updateDone() {
     const filled = ids => ids.every(id => $(id).value.trim() !== '');
-    const chk = k => document.querySelector(`[data-chk="${k}"]`).checked;
     $('c1').classList.toggle('done', filled(['customer', 'site', 'machine', 'installer']));
     $('c2').classList.toggle('done', segValue('netSeg') === 'lte' || (segValue('netSeg') === 'wifi' && filled(['wifiSsid'])));
     $('c3').classList.toggle('done', filled(['sendDelay']));
     $('c4').classList.toggle('done', filled(['center', 'rollP1', 'gearP1a', 'gearP1b']) && !!segValue('typeSeg'));
-    $('c5').classList.toggle('done', ['p1', 'p2', 'aim', 'ref', 'wrap'].every(chk));
+    $('c5').classList.toggle('done', STEP_ORDER.every(k => steps[k] === 'done' || steps[k] === 'skip'));
     $('c6').classList.toggle('done', $('inService').checked);
   }
   document.addEventListener('input', updateDone);
@@ -808,6 +857,8 @@
     $('sP1').textContent = s.p1 ?? '–';
     $('sP2').textContent = s.p2 ?? '–';
     qText($('sLaser'), s.laser_mm, 'mm');
+    qText($('aimLaser'), s.laser_mm, 'mm');
+    $('btnAimOk').disabled = s.laser_mm == null;
     qText($('sPallet'), s.pallet_c_m, 'm');
     if (typeof s.pallet_n === 'number') onPallet(s.pallet_n, s.pallet_c_m);
 
@@ -1098,6 +1149,7 @@
       saveLocal();
       lsSet(calKey(), JSON.stringify(undo));
       toast('Calibration saved');
+      setStep('cal', 'done');
       calResult = null;
       updateDone();
       showCal('calSetup');
@@ -1696,7 +1748,8 @@
       const fields = wrapper ? machineFields : machineFields.concat(['customer', 'site', 'machine', 'notes']);
       fields.forEach(f => { $(f).value = ''; });
       setSeg('typeSeg', '');
-      document.querySelectorAll('[data-chk]').forEach(c => { c.checked = false; });
+      steps = {};
+      renderSteps();
       cal = null;
       persistCal();
       lsDel(calKey());
@@ -1710,6 +1763,79 @@
   $('btnResetWrapper').addEventListener('click', () => doReset('wrapper'));
   $('btnResetFactory').addEventListener('click', () => doReset('factory'));
 
+  // ---------- Step-by-step tests (section 5) ----------
+  // Each step must be done (or skipped) before the next one opens. The state is
+  // kept on the phone with the other cloud fields.
+  const STEP_ORDER = ['p1', 'p2', 'aim', 'cal', 'wrap'];
+  const STEP_ID = { p1: 'stepP1', p2: 'stepP2', aim: 'stepAim', cal: 'stepCal', wrap: 'stepWrap' };
+  let steps = {};  // key -> 'done' | 'skip'
+  let pulseTesting = null;
+
+  function renderSteps() {
+    let open = true;
+    for (const k of STEP_ORDER) {
+      const el = $(STEP_ID[k]);
+      const st = steps[k];
+      el.classList.toggle('done', st === 'done');
+      el.classList.toggle('skip', st === 'skip');
+      el.classList.toggle('locked', !open);
+      if (st !== 'done' && st !== 'skip') open = false;
+    }
+    $('btnTestP1').textContent = steps.p1 === 'done' ? 'Test again' : 'Start test';
+    $('btnTestP2').textContent = steps.p2 === 'done' ? 'Test again' : 'Start test';
+    updateDone();
+  }
+
+  function setStep(k, v) {
+    if (v) steps[k] = v; else delete steps[k];
+    saveLocal();
+    renderSteps();
+  }
+
+  // Waits until the box has received pulses on P1 or P2 (status p1/p2 go up). The
+  // sensor sends a winding a few seconds after the roller stops.
+  const PULSE_TEST_MS = 60000;
+  async function pulseTest(k) {
+    if (pulseTesting) return;
+    const msg = $(k === 'p1' ? 'msgP1' : 'msgP2');
+    const roller = k === 'p1' ? 'roller 1' : 'roller 2';
+    let base = lastStatus && typeof lastStatus[k] === 'number' ? lastStatus[k] : 0;
+    pulseTesting = k;
+    $('btnTestP1').disabled = $('btnTestP2').disabled = $('btnSkipP2').disabled = true;
+    msg.className = 'msg';
+    msg.textContent = 'Turn ' + roller + ' by hand now. Waiting for the box …';
+    const t0 = Date.now();
+    try {
+      while (Date.now() - t0 < PULSE_TEST_MS && link) {
+        await new Promise(r => setTimeout(r, 500));
+        const now = lastStatus && typeof lastStatus[k] === 'number' ? lastStatus[k] : base;
+        if (now < base) base = now;  // the counters were reset meanwhile
+        if (now > base) {
+          msg.className = 'msg ok';
+          msg.textContent = '✓ The box saw ' + (now - base) + ' pulse' + (now - base === 1 ? '' : 's') + ' on ' + k.toUpperCase() + '.';
+          setStep(k, 'done');
+          return;
+        }
+      }
+      msg.className = 'msg bad';
+      msg.textContent = 'No pulses from ' + k.toUpperCase() + ' within 60 s. Check the magnet and the wiring' +
+        (k === 'p2' ? ', and turn roller 1 as well' : '') + ', then try again.';
+    } finally {
+      pulseTesting = null;
+      $('btnTestP1').disabled = $('btnTestP2').disabled = $('btnSkipP2').disabled = false;
+    }
+  }
+
+  $('btnTestP1').addEventListener('click', () => pulseTest('p1'));
+  $('btnTestP2').addEventListener('click', () => pulseTest('p2'));
+  $('btnSkipP2').addEventListener('click', () => {
+    $('msgP2').className = 'msg';
+    $('msgP2').textContent = 'Skipped: no roller 2.';
+    setStep('p2', 'skip');
+  });
+  $('btnAimOk').addEventListener('click', () => setStep('aim', 'done'));
+  $('btnWrapOk').addEventListener('click', () => setStep('wrap', 'done'));
+
   // ---------- Screens ----------
   async function startSession(l, wantedId) {
     link = l;
@@ -1717,6 +1843,8 @@
     if (wantedId && boxId && wantedId !== boxId) toast('Note: connected to PT-' + boxId + ', not PT-' + wantedId);
     $('wifiList').innerHTML = '';
     $('wifiMsg').textContent = '';
+    $('msgP1').textContent = '';
+    $('msgP2').textContent = '';
     cal = null;
     calResult = null;
     loadLocal();

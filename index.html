@@ -1522,7 +1522,7 @@
 
   function renderSensor() {
     if (pairing) return;
-    let text = boxSensor || 'Not paired (the box hears every sensor)';
+    let text = boxSensor || '–';
     if (boxSensor && lastStatus && 'sensor_keyed' in lastStatus) {
       text += lastStatus.sensor_keyed ? '  ·  key confirmed' : '  ·  key not confirmed yet';
     }

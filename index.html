@@ -214,6 +214,7 @@
   .btn.danger { background: var(--bad); color: #fff; }
   .loglist { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.6; margin-top: 8px; color: var(--muted); word-break: break-word; }
   .sensorbox { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+  #sensorCode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .5px; }
   .sensorstate { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 16px; font-weight: 600; color: var(--muted); }
   .sensorstate::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
   .sensorstate.ok { color: var(--ok); } .sensorstate.bad { color: var(--bad); } .sensorstate.wait { color: #f59e0b; }
@@ -1752,22 +1753,32 @@
   }
   $('btnPairStart').addEventListener('click', () => {
     if (!requireAuth()) return;
-    $('sensorCode').value = '';
+    showCode('');
     pairError = '';
     showPair('pairForm');
   });
-  // Typing a code: only 0-9 and A-F, with a colon after every two characters.
+  // The colons are always shown: __:__:__:__:__:__. Only 0-9 and A-F are taken, and the
+  // cursor stays after the last typed character, so it is never placed on a colon.
+  const cleanCode = t => t.toUpperCase().replace(/^\s*PTS-?/, '').replace(/[^0-9A-F]/g, '').slice(0, 12);
+  function codeCursor(n) {
+    const pos = n ? n + Math.floor((n - 1) / 2) : 0;
+    $('sensorCode').setSelectionRange(pos, pos);
+  }
+  function showCode(hex) { $('sensorCode').value = hex.padEnd(12, '_').match(/../g).join(':'); }
   $('sensorCode').addEventListener('input', () => {
     const el = $('sensorCode');
-    const clean = t => t.toUpperCase().replace(/^\s*PTS-?/, '').replace(/[^0-9A-F]/g, '');
-    const before = clean(el.value.slice(0, el.selectionStart)).length;
-    const hex = clean(el.value).slice(0, 12);
-    el.value = (hex.match(/.{1,2}/g) || []).join(':');
-    const n = Math.min(before, hex.length);
-    const pos = n ? n + Math.floor((n - 1) / 2) : 0;
-    el.setSelectionRange(pos, pos);
+    const before = cleanCode(el.value.slice(0, el.selectionStart)).length;
+    const hex = cleanCode(el.value);
+    showCode(hex);
+    codeCursor(Math.min(before, hex.length));
     if (hex.length === 12) el.classList.remove('invalid');
   });
+  for (const ev of ['focus', 'click']) {
+    $('sensorCode').addEventListener(ev, () => setTimeout(() => {
+      const n = cleanCode($('sensorCode').value).length;  // read late: typing may come first
+      if (n < 12) codeCursor(n);
+    }, 0));
+  }
   $('btnPairCancel').addEventListener('click', () => showPair('pairIdle'));
   $('btnPairGo').addEventListener('click', async () => {
     const mac = parseSensorMac($('sensorCode').value);

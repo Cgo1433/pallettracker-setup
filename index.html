@@ -117,6 +117,7 @@
     flex: 1; border: 0; background: transparent; color: var(--text);
     font: inherit; font-size: 15px; padding: 9px 4px; border-radius: 8px;
   }
+  .es { color: var(--muted); font-weight: 400; }
   .seg button.on { background: var(--brand); color: var(--on-brand); font-weight: 600; }
   .seg.optlist { flex-direction: column; }
   .gearrow { display: flex; align-items: center; gap: 6px; }
@@ -333,7 +334,11 @@
           <label for="wifiSsid">WiFi network</label>
           <input type="text" id="wifiSsid" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pick from the list or type the name">
           <label for="wifiPass">WiFi password</label>
-          <input type="password" id="wifiPass" autocomplete="off" placeholder="Unchanged">
+          <div class="inrow">
+            <input type="password" id="wifiPass" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Unchanged">
+            <button type="button" class="btn secondary" id="btnShowPass" style="width:auto;margin:0;padding:0 18px">Show</button>
+          </div>
+          <div class="msg" id="wifiState"></div>
         </div>
 
         <div class="stats">
@@ -407,9 +412,28 @@
           </div>
         </div>
 
-        <label for="center">Distance from the front of the box to the centre (<span class="u" data-u="mm"></span>)</label>
+        <label for="center">Distance from the centre to the tower (<span class="u" data-u="mm"></span>) <span class="es">· Distancia del centro a la torre</span></label>
         <input type="number" id="center" data-unit="mm" inputmode="decimal" step="any">
-        <div class="hint">Measure from the front of the box to the centre of rotation. The laser lens sits 15 mm inside the box, so the app adds 15 mm before it is stored on the box. Fine-tuned by the calibration below.</div>
+        <div class="hint">Measure from the centre of rotation to the tower where the box is mounted (the back of the box). The app subtracts the box's 35 mm depth, so the box gets the distance from the camera. Fine-tuned by the calibration below.<br>
+          <i>Mida desde el centro de giro hasta la torre donde está montada la caja (la parte trasera de la caja). La app resta los 35 mm de profundidad de la caja, así la caja recibe la distancia desde la cámara. Se ajusta con la calibración de abajo.</i></div>
+        <!-- Distance camera VL53L7CH (box-0.11.1+). Hidden when the box does not report vl_zones.
+             TF-Luna was removed (decision 2026-12-10).
+             New texts are in English and Spanish (decision 2026-12-02). -->
+        <div id="laserBox" class="hidden">
+          <div id="vlBox">
+            <label>VL53L7CH zones <span class="es">· Zonas</span></label>
+            <div class="seg" id="vlZonesSeg">
+              <button type="button" data-v="16">4 × 4</button>
+              <button type="button" data-v="64">8 × 8</button>
+            </div>
+            <div class="hint">Use 4 × 4 (50 measurements per second). 8 × 8 gives only 15 per second, which is too slow to count wraps.<br>
+              <i>Use 4 × 4 (50 mediciones por segundo). 8 × 8 solo da 15 por segundo, demasiado lento para contar vueltas.</i></div>
+            <label for="vlMax">Maximum range (<span class="u" data-u="mm"></span>) <span class="es">· Alcance máximo</span></label>
+            <input type="number" id="vlMax" data-unit="mm" inputmode="decimal" step="any" placeholder="no limit · sin límite">
+            <div class="hint">Zones further away than this count as invalid. Leave empty for no limit.<br>
+              <i>Las zonas más lejanas cuentan como no válidas. Deje vacío para no tener límite.</i></div>
+          </div>
+        </div>
         <label>Machine type <span class="badge">cloud</span></label>
         <div class="seg" id="typeSeg">
           <button type="button" data-v="semi">Semi</button>
@@ -801,7 +825,7 @@
   }
 
   // ---------- Validation (ranges in metric) ----------
-  const RANGES = { sendDelay: [1, 120], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], roller1GearTeeth: [1, 999], roller1SensorTeeth: [1, 999], roller2GearTeeth: [1, 999], roller2SensorTeeth: [1, 999], filmCm: [-2000, 10000] };
+  const RANGES = { sendDelay: [1, 120], center: [100, 5000], rollP1: [10, 300], rollP2: [10, 300], roller1GearTeeth: [1, 999], roller1SensorTeeth: [1, 999], roller2GearTeeth: [1, 999], roller2SensorTeeth: [1, 999], filmCm: [-2000, 10000], vlMax: [0, 4000] };
   function validate() {
     let ok = true;
     for (const [id, [lo, hi]] of Object.entries(RANGES)) {
@@ -811,9 +835,8 @@
       $(id).classList.toggle('invalid', bad);
       if (bad) ok = false;
     }
-    for (const id of ['sendDelay', 'center']) {
-      if ($(id).value.trim() === '') { $(id).classList.add('invalid'); ok = false; }
-    }
+    // The distance to the center may be empty: WiFi etc. must be saveable before it is measured.
+    if ($('sendDelay').value.trim() === '') { $('sendDelay').classList.add('invalid'); ok = false; }
     return ok;
   }
 
@@ -845,6 +868,7 @@
     if (s.id) { boxId = s.id; $('boxId').value = 'PT-' + s.id; }
     $('hdrSub').textContent = 'PT-' + (s.id || '?') + (s.fw ? ' · ' + s.fw : '');
     rssiText($('sWifi'), s.wifi_rssi);
+    renderWifiState(s.wifi_state);
     rssiText($('sLte'), s.lte_rssi);
     rssiText($('sSensor'), s.sensor_rssi);
     // Below 2600 mV the cloud warns about the battery (contract §7.1).
@@ -909,12 +933,19 @@
   let lastPalletN = null;
   let boxCenter = null;    // laser_d_mm as stored on the box (from the laser lens)
 
-  // The installer measures from the front of the box. The lens sits 15 mm inside the
-  // box, so the box's D (laser_d_mm, from the lens) = front distance + 15 mm
-  // (decision 2026-11-29). The box adds TF-Luna's own 15 mm on top of that itself.
-  const LENS_BEHIND_FRONT_MM = 15;
-  function frontFromLens(mm) { return mm == null ? null : mm - LENS_BEHIND_FRONT_MM; }
-  function lensFromFront(mm) { return mm == null ? null : mm + LENS_BEHIND_FRONT_MM; }
+  // The installer measures from the centre to the tower the box is mounted on
+  // (decision 2026-12-10). The box is 35 mm deep and the VL53L7CH camera sits right
+  // at its front, so the box's D (laser_d_mm, from the camera) = tower - 35 mm.
+  // Older boxes (box-0.10.0 and earlier, no vl_zones in Config) still have TF-Luna,
+  // whose lens sits 15 mm inside the front (decision 2026-11-29): tower - 35 + 15.
+  const BOX_DEPTH_MM = 35;
+  function lensBehindFront(cfg) { return cfg && 'vl_zones' in cfg ? 0 : 15; }
+  function towerFromLens(mm, cfg) {
+    return mm == null ? null : mm + BOX_DEPTH_MM - lensBehindFront(cfg || boxCfg);
+  }
+  function lensFromTower(mm, cfg) {
+    return mm == null ? null : mm - BOX_DEPTH_MM + lensBehindFront(cfg || boxCfg);
+  }
   let savedRollP1 = null;  // roller P1 diameter as saved (mm)
 
   function calKey() { return 'pt-cal-' + boxId; }
@@ -932,7 +963,7 @@
 
   function renderUndoLabel() {
     const u = calUndoInfo();
-    if (u) $('btnCalUndo').textContent = 'Undo calibration (back to ' + fmtQ(frontFromLens(u.center), 'mm') +
+    if (u) $('btnCalUndo').textContent = 'Undo calibration (back to ' + fmtQ(towerFromLens(u.center), 'mm') +
       ', ' + (u.filmCm == null ? 'no' : fmtQ(u.filmCm, 'cmL')) + ' film)';
   }
 
@@ -1022,7 +1053,7 @@
     const lines = ['<b>Circumference</b>'];
     if (r.center != null) {
       lines.push(`Box (median of ${r.nC}): ${fmtQ(r.medC, 'm')} · Tape: ${fmtQ(r.trueM, 'm')}`,
-        `Front of box to centre: <b>${fmtQ(frontFromLens(r.centerFrom), 'mm')} → ${fmtQ(frontFromLens(r.center), 'mm')}</b> (${fmtQ(r.center - r.centerFrom, 'mm', true)})`);
+        `Centre to tower: <b>${fmtQ(towerFromLens(r.centerFrom), 'mm')} → ${fmtQ(towerFromLens(r.center), 'mm')}</b> (${fmtQ(r.center - r.centerFrom, 'mm', true)})`);
     } else {
       lines.push('No circumference measured – distance to centre is not changed.');
     }
@@ -1060,7 +1091,7 @@
   async function setCenter(mm) {
     await link.writeConfig({ laser_d_mm: mm });
     boxCenter = mm;
-    setB('center', frontFromLens(mm));
+    setB('center', towerFromLens(mm));
   }
 
   function newCal() {
@@ -1232,11 +1263,12 @@
     // Demo: the real D is 1304 mm, but 1315 mm has been entered. The load is 81.5 x 84.5 cm (3.32 m).
     const TRUE_D = 1304, TRUE_C = 3.32, PIN = '1234';
     const cfg = { net: 'wifi', wifi_ssid: '', wifi_pass: '', apn: 'demo.apn', pallet_end_s: 3, laser_d_mm: 1315,
-                  model: 4, sensor_mac: null, in_service: false };
+                  model: 4, sensor_mac: null, in_service: false, vl_zones: 16, vl_max_mm: null };
     const s = { id: id || '441BF69793E8', fw: 'demo', seq: 0, last: '', auth: false, locked_s: 0, in_service: false,
                 cal: false, sensor_mac: null, sensor_keyed: false, queue_len: 2, net_ok: true, wifi_rssi: null, lte_rssi: -88, sensor_rssi: -71,
                 sensor_batt_mv: 2985, p1: 0, p2: 0, laser_mm: 830, pallet_n: 0, pallet_c_m: null };
     let tick = 0, fails = 0, lockedUntil = 0;
+    let wrongPass = false;  // the demo refuses the WiFi password "wrong"
     const log = [];
     const stamp = () => new Date().toISOString().slice(0, 19) + 'Z';
     const addLog = (src, text) => log.unshift(stamp() + ' ' + src + ' ' + text);
@@ -1262,7 +1294,8 @@
         s.pallet_n++;
         s.pallet_c_m = Math.round((TRUE_C + 8 * ((cfg.laser_d_mm || TRUE_D) - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
       }
-      s.wifi_rssi = cfg.wifi_ssid ? -60 - Math.round(Math.random() * 6) : null;
+      s.wifi_state = !cfg.wifi_ssid ? 'off' : wrongPass ? 'wrong_password' : 'connected';
+      s.wifi_rssi = cfg.wifi_ssid && !wrongPass ? -60 - Math.round(Math.random() * 6) : null;
       sync();
       onStatus({ ...s });
     }, 1000);
@@ -1275,7 +1308,7 @@
         await new Promise(r => setTimeout(r, 400));
         if (!s.auth) return;  // like the box: no PIN, no change
         for (const k of Object.keys(c)) {
-          if (k === 'wifi_pass') { if (c[k]) addLog('app', 'wifi_pass changed'); continue; }
+          if (k === 'wifi_pass') { if (c[k]) { wrongPass = c[k] === 'wrong'; addLog('app', 'wifi_pass changed'); } continue; }
           if (k === 'sensor_mac') {
             if (!c[k] && cfg.sensor_mac) { addLog('app', 'sensor_mac ' + cfg.sensor_mac + ' -> none'); cfg.sensor_mac = null; s.sensor_keyed = false; }
             continue;
@@ -1498,6 +1531,7 @@
     return /^[0-9A-F]{12}$/.test(hex) ? hex.match(/../g).join(':') : null;
   }
 
+  let unlocking = false;  // the PIN is sent, and the box has not answered yet
   function renderLock() {
     const card = $('lockCard');
     card.classList.toggle('hidden', !authSupported);
@@ -1505,10 +1539,13 @@
     card.classList.toggle('ok', authed);
     $('lockForm').classList.toggle('hidden', authed);
     $('lockTitle').textContent = authed ? 'Unlocked' : lockedS > 0 ? 'Locked: too many wrong PINs' : 'Locked';
-    $('lockText').textContent = authed ? 'You can change settings until you disconnect.'
+    $('lockText').textContent = unlocking ? 'Logging in… Please wait and stay close to the box. This can take up to a minute.'
+      : authed ? 'You can change settings until you disconnect.'
       : lockedS > 0 ? 'Try again in ' + Math.floor(lockedS / 60) + ':' + String(lockedS % 60).padStart(2, '0') + '.'
       : 'You can see everything, but changes need the PIN from the box label.' + (link && link.demo ? ' (Demo PIN: 1234)' : '');
-    $('btnUnlock').disabled = lockedS > 0;
+    $('btnUnlock').disabled = unlocking || lockedS > 0;
+    $('btnUnlock').textContent = unlocking ? 'Wait…' : 'Unlock';
+    $('pinInput').disabled = unlocking;
   }
 
   function renderMode() {
@@ -1520,11 +1557,31 @@
     if (document.activeElement !== $('inService')) $('inService').checked = boxInService;
   }
 
+  // Why the box is or is not on WiFi (box-0.11.7+). Older boxes do not report it.
+  function renderWifiState(state) {
+    const name = boxCfg.wifi_ssid ? '"' + boxCfg.wifi_ssid + '"' : 'the network';
+    const text = {
+      connecting: 'Connecting to ' + name + '… please wait.',
+      connected: 'The box is connected to ' + name + '.',
+      wrong_password: 'Wrong WiFi password for ' + name + '. Type it again and tap Save.',
+      not_found: 'The box cannot find ' + name + '. Check the name. It must be a 2.4 GHz network.',
+      failed: 'The box could not connect to ' + name + '. It keeps trying.'
+    }[state] || '';
+    $('wifiState').textContent = text;
+    $('wifiState').className = 'msg ' + (state === 'connected' ? 'ok' : state === 'connecting' ? '' : 'bad');
+  }
+
+  // Shows only what is typed now. The password stored on the box is never sent to the app.
+  function showPass(on) {
+    $('wifiPass').type = on ? 'text' : 'password';
+    $('btnShowPass').textContent = on ? 'Hide' : 'Show';
+  }
+
   function renderSensor() {
     if (pairing) return;
     let text = boxSensor || '–';
     if (boxSensor && lastStatus && 'sensor_keyed' in lastStatus) {
-      text += lastStatus.sensor_keyed ? '  ·  key confirmed' : '  ·  key not confirmed yet';
+      text += lastStatus.sensor_keyed ? '  ·  key confirmed' : '  ·  paired, setup finishes after you disconnect';
     }
     $('sensorMacText').textContent = text;
     $('btnUnpair').disabled = !boxSensor;
@@ -1570,11 +1627,17 @@
       setSeg('netSeg', cfg.net || 'wifi');
       $('wifiSsid').value = cfg.wifi_ssid || '';
       $('wifiPass').value = '';
+      showPass(false);
       $('apn').value = cfg.apn || '';
       $('sendDelay').value = cfg.pallet_end_s ?? '';
-      setB('center', frontFromLens(cfg.laser_d_mm ?? null));
+      setB('center', towerFromLens(cfg.laser_d_mm ?? null, cfg));
       setSeg('modelSeg', cfg.model ? String(cfg.model) : '');
+      if ('vl_zones' in cfg) {
+        setSeg('vlZonesSeg', String(cfg.vl_zones || 16));
+        setB('vlMax', cfg.vl_max_mm || null);
+      }
     }
+    $('laserBox').classList.toggle('hidden', !('vl_zones' in cfg));
     boxCenter = cfg.laser_d_mm ?? null;
     if ('sensor_mac' in cfg) boxSensor = cfg.sensor_mac || null;
     if ('in_service' in cfg) boxInService = !!cfg.in_service;
@@ -1597,9 +1660,12 @@
   $('btnUnlock').addEventListener('click', async () => {
     const pin = $('pinInput').value.trim();
     if (!pin) { $('pinInput').focus(); return; }
-    $('btnUnlock').disabled = true;
+    if (unlocking) return;
+    unlocking = true;
+    renderLock();
     try {
-      const last = await runCommand('auth ' + pin, 5000);
+      // Bluetooth can be slow right after connecting: 38 s was seen on 2026-12-22.
+      const last = await runCommand('auth ' + pin, 60000);
       $('pinInput').value = '';
       if (last === 'auth_ok') {
         authed = true;
@@ -1608,11 +1674,11 @@
       } else if (last === 'auth_locked') toast('Too many wrong PINs. Wait a few minutes.');
       else if (last === 'auth_no_pin') toast('This box has no PIN. It must be set over USB.');
       else toast('Wrong PIN');
-      renderLock();
     } catch (e) {
       toast(e.message || String(e));
     } finally {
-      $('btnUnlock').disabled = lockedS > 0;
+      unlocking = false;
+      renderLock();
     }
   });
   $('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnUnlock').click(); });
@@ -1868,6 +1934,7 @@
     link = null;
     seq = -1;
     waiters.length = 0;
+    unlocking = false;
     lastPalletN = null;
     lastStatus = null;
     cal = null;
@@ -1884,6 +1951,7 @@
     $('saveBar').classList.add('hidden');
     $('screenConnect').classList.remove('hidden');
     $('btnConnect').disabled = !navigator.bluetooth;
+    $('btnConnect').textContent = 'Connect via Bluetooth';
     $('testMsg').textContent = '';
     $('btnTest').disabled = false;
     $('btnWifiScan').disabled = false;
@@ -1911,12 +1979,14 @@
     const id = wantedId();
     if (id === null) return;
     $('btnConnect').disabled = true;
+    $('btnConnect').textContent = 'Connecting… please wait';
     try {
       await startSession(await connectBle(id), id);
     } catch (e) {
       if (e && e.name === 'NotFoundError') { if (id) toast('Could not find PT-' + id + '. Move closer to the box.'); }
       else toast('Could not connect: ' + (e.message || e));
       $('btnConnect').disabled = false;
+      $('btnConnect').textContent = 'Connect via Bluetooth';
     }
   });
 
@@ -1959,6 +2029,8 @@
     catch (e) { toast('Error: ' + (e.message || e)); }
   });
 
+  $('btnShowPass').addEventListener('click', () => showPass($('wifiPass').type === 'password'));
+
   $('btnSave').addEventListener('click', async () => {
     if (!validate()) {
       toast('Check the fields marked in red');
@@ -1974,9 +2046,14 @@
       wifi_ssid: $('wifiSsid').value.trim(),
       apn: $('apn').value.trim(),
       pallet_end_s: sd == null ? null : Math.round(sd),
-      laser_d_mm: lensFromFront(Math.round(getB('center'))),
+      laser_d_mm: $('center').value.trim() === '' ? null : lensFromTower(Math.round(getB('center'))),
       model: model ? Number(model) : null
     };
+    if ('vl_zones' in boxCfg) {  // box-0.11.1+
+      const vlMax = $('vlMax').value.trim() === '' ? null : Math.round(getB('vlMax'));
+      want.vl_zones = Number(segValue('vlZonesSeg') || 16);
+      want.vl_max_mm = vlMax ? vlMax : null;
+    }
     const diff = {};
     for (const [k, v] of Object.entries(want)) {
       if (k === 'model' && !('model' in boxCfg)) continue;  // box-0.8.0
@@ -1996,6 +2073,7 @@
         refreshLog();
       }
       $('wifiPass').value = '';
+      showPass(false);
       saveLocal();
       toast(boxChanges ? 'Saved on the box (' + Object.keys(diff).join(', ') + '). Cloud fields saved on the phone.'
                        : 'Nothing changed on the box. Cloud fields saved on the phone.');

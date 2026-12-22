@@ -214,6 +214,9 @@
   .btn.danger { background: var(--bad); color: #fff; }
   .loglist { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.6; margin-top: 8px; color: var(--muted); word-break: break-word; }
   .sensorbox { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+  .sensorstate { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 16px; font-weight: 600; color: var(--muted); }
+  .sensorstate::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+  .sensorstate.ok { color: var(--ok); } .sensorstate.bad { color: var(--bad); } .sensorstate.wait { color: #f59e0b; }
   .sensorbox .mac { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
   .countdown { font-size: 28px; font-weight: 700; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
   .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
@@ -384,6 +387,8 @@
 
         <div class="sensorbox">
           <div style="font-size:12px;color:var(--muted)">Paired sensor</div>
+          <div class="sensorstate" id="sensorState">–</div>
+          <div class="hint" id="sensorHint" style="margin:0 0 6px"></div>
           <div class="mac" id="sensorMacText">–</div>
           <div class="note"><b>The sensor is paired with this box at the factory.</b> You don't need to do anything here. Only pair a new sensor if the sensor is replaced.</div>
           <div id="pairIdle">
@@ -406,7 +411,7 @@
             </div>
           </div>
           <div id="pairWait" class="hidden">
-            <div class="calprog" id="pairPrompt">Hold the magnet on P1 now</div>
+            <div class="calprog" id="pairPrompt">Pass the magnet by P1 now, 5 times</div>
             <div class="countdown" id="pairCount">10</div>
             <div class="hint">The box pairs when the sensor sends the winding, a few seconds after the magnet.</div>
           </div>
@@ -1294,6 +1299,7 @@
         s.pallet_n++;
         s.pallet_c_m = Math.round((TRUE_C + 8 * ((cfg.laser_d_mm || TRUE_D) - TRUE_D) / 1000) * (1 + (Math.random() - .5) * .04) * 100) / 100;
       }
+      s.sensor_seen_s = cfg.sensor_mac ? (tick * 7) % 180 : null;
       s.wifi_state = !cfg.wifi_ssid ? 'off' : wrongPass ? 'wrong_password' : 'connected';
       s.wifi_rssi = cfg.wifi_ssid && !wrongPass ? -60 - Math.round(Math.random() * 6) : null;
       sync();
@@ -1585,6 +1591,40 @@
     }
     $('sensorMacText').textContent = text;
     $('btnUnpair').disabled = !boxSensor;
+    renderSensorState();
+  }
+
+  // Is the sensor alive? It sends after each winding and a sign of life every 3 minutes,
+  // so two missed signs of life (over 6.5 minutes) count as no contact.
+  const SENSOR_SILENT_S = 390;
+  let pairError = '';  // why the latest pairing failed, shown until the next try
+  function renderSensorState() {
+    const s = lastStatus || {};
+    const seen = s.sensor_seen_s;
+    let cls = '', text, hint = '';
+    if (!boxSensor) {
+      cls = pairError ? 'bad' : '';
+      text = pairError ? 'Not paired: ' + pairError : 'No sensor paired · Sin sensor';
+    } else if (seen == null) {
+      cls = 'wait';
+      text = 'Paired, waiting for the sensor';
+      hint = 'This can take up to 3 minutes. Pass the magnet by P1 to test it now. · Puede tardar hasta 3 minutos.';
+      if (!('sensor_seen_s' in s)) { text = 'Paired · Emparejado'; hint = ''; }  // older box
+    } else if (seen <= SENSOR_SILENT_S) {
+      cls = 'ok';
+      text = 'Connected · Conectado';
+      hint = 'Last heard ' + ago(seen) + '. The sensor reports every 3 minutes.';
+    } else {
+      cls = 'bad';
+      text = 'No contact · Sin contacto';
+      hint = 'Last heard ' + ago(seen) + '. Check the battery and the distance. · Revise la batería y la distancia.';
+    }
+    $('sensorState').className = 'sensorstate ' + cls;
+    $('sensorState').textContent = text;
+    $('sensorHint').textContent = hint;
+  }
+  function ago(sec) {
+    return sec < 5 ? 'just now' : sec < 60 ? sec + ' s ago' : Math.floor(sec / 60) + ' min ago';
   }
 
   function requireAuth() {
@@ -1713,7 +1753,20 @@
   $('btnPairStart').addEventListener('click', () => {
     if (!requireAuth()) return;
     $('sensorCode').value = '';
+    pairError = '';
     showPair('pairForm');
+  });
+  // Typing a code: only 0-9 and A-F, with a colon after every two characters.
+  $('sensorCode').addEventListener('input', () => {
+    const el = $('sensorCode');
+    const clean = t => t.toUpperCase().replace(/^\s*PTS-?/, '').replace(/[^0-9A-F]/g, '');
+    const before = clean(el.value.slice(0, el.selectionStart)).length;
+    const hex = clean(el.value).slice(0, 12);
+    el.value = (hex.match(/.{1,2}/g) || []).join(':');
+    const n = Math.min(before, hex.length);
+    const pos = n ? n + Math.floor((n - 1) / 2) : 0;
+    el.setSelectionRange(pos, pos);
+    if (hex.length === 12) el.classList.remove('invalid');
   });
   $('btnPairCancel').addEventListener('click', () => showPair('pairIdle'));
   $('btnPairGo').addEventListener('click', async () => {
@@ -1724,8 +1777,12 @@
     pairing = true;
     showPair('pairWait');
     $('sensorMacText').textContent = mac;
-    let left = 10;
-    $('pairPrompt').textContent = 'Hold the magnet on P1 now';
+    $('sensorState').className = 'sensorstate wait';
+    $('sensorState').textContent = 'Pairing… · Emparejando…';
+    $('sensorHint').textContent = '';
+    // box-0.11.9+ (sensor_seen_s in Status) waits 30 s for the magnet, older boxes 10 s.
+    let left = lastStatus && 'sensor_seen_s' in lastStatus ? 30 : 10;
+    $('pairPrompt').textContent = 'Pass the magnet by P1 now, 5 times';
     $('pairCount').textContent = left;
     const t = setInterval(() => {
       left--;
@@ -1734,9 +1791,12 @@
     }, 1000);
     try {
       const stop = boxCfg.pallet_end_s || 3;
-      const last = await runCommand('pair ' + mac, 18000 + stop * 1000);
+      const last = await runCommand('pair ' + mac, 45000 + stop * 1000);
       if (last === 'pair_ok') toast('Sensor paired');
-      else if (last === 'pair_timeout') toast('No winding from that sensor. Check the code and try again.');
+      else if (last === 'pair_timeout') {
+        pairError = 'the box heard no magnet on P1';
+        toast('No winding from that sensor. Check the code and try again.');
+      }
       else if (last === 'pair_bad') toast('Invalid sensor code');
       else if (last === 'need_pin') requireAuth();
       else toast('The box answered: ' + last);
